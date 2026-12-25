@@ -275,7 +275,7 @@ export default function DatabaseView() {
   const allTags = useMemo(() => {
     const set = new Set<string>();
     notes.forEach(n => n.tags?.forEach(t => set.add(t)));
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [notes]);
 
   const filtered = useMemo(() => {

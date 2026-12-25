@@ -77,7 +77,7 @@ export default function ConnectionsSidebar({ noteId }: { noteId: string }) {
           const deduped = richConnections.filter(rc => {
             if (rc.direction !== 'bidirectional') return true;
             const otherId = rc.connection.source_note_id === noteId ? rc.connection.target_note_id : rc.connection.source_note_id;
-            const key = [noteId, otherId].sort().join('|');
+            const key = [noteId, otherId].sort((a, b) => a.localeCompare(b)).join('|');
             if (seen.has(key)) return false;
             seen.add(key);
             return true;

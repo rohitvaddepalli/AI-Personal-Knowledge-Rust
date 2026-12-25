@@ -88,7 +88,9 @@ export default function FileUploadModal({ onClose }: Props) {
 
   const handleFiles = useCallback((files: FileList | null) => {
     if (!files) return;
-    Array.from(files).forEach(uploadFile);
+    for (const file of Array.from(files)) {
+      void uploadFile(file);
+    }
   }, [uploadFile]);
 
   const onDrop = useCallback((e: React.DragEvent) => {

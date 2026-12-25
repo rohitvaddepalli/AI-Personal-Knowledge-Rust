@@ -31,7 +31,7 @@ jobs:
           cache-dependency-path: docs-site/requirements.txt
 
       - name: Install MkDocs dependencies
-        run: pip install -r docs-site/requirements.txt
+        run: pip install --only-binary :all: --no-binary csscompressor,jsmin -r docs-site/requirements.txt
 
       - name: Build site
         working-directory: ./docs-site
