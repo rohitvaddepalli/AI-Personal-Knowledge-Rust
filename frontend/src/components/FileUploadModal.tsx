@@ -144,12 +144,15 @@ export default function FileUploadModal({ onClose }: Props) {
         </div>
 
         <div style={{ padding: 24 }}>
-          <div
+          <button
+            type="button"
             onDrop={onDrop}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onClick={() => fileRef.current?.click()}
             style={{
+              width: '100%',
+              display: 'block',
               border: `2px dashed ${dragging ? 'var(--primary)' : 'var(--outline-variant)'}`,
               borderRadius: 'var(--radius-xl)',
               background: dragging ? 'var(--primary-container)' : 'var(--surface-container-lowest)',
@@ -167,17 +170,17 @@ export default function FileUploadModal({ onClose }: Props) {
             <p style={{ fontSize: '0.75rem', color: 'var(--on-surface-dim)' }}>
               PDF, DOCX, PPTX, MD, TXT, HTML — up to {MAX_MB} MB each
             </p>
-            <label htmlFor="file-upload-input" style={{ display: 'none' }}>Upload Files</label>
-            <input
-              id="file-upload-input"
-              ref={fileRef}
-              type="file"
-              multiple
-              accept={ACCEPTED}
-              style={{ display: 'none' }}
-              onChange={(e) => handleFiles(e.target.files)}
-            />
-          </div>
+          </button>
+          <label htmlFor="file-upload-input" style={{ display: 'none' }}>Upload Files</label>
+          <input
+            id="file-upload-input"
+            ref={fileRef}
+            type="file"
+            multiple
+            accept={ACCEPTED}
+            style={{ display: 'none' }}
+            onChange={(e) => handleFiles(e.target.files)}
+          />
 
           {jobs.length > 0 && (
             <div>
@@ -195,7 +198,7 @@ export default function FileUploadModal({ onClose }: Props) {
                     display: 'flex', alignItems: 'center', gap: 10,
                     padding: '10px 12px', borderRadius: 'var(--radius-md)',
                     background: 'var(--surface-container-lowest)',
-                    border: `1px solid ${job.status === 'failed' ? 'var(--error)' : job.status === 'done' ? 'var(--outline-variant)' : 'var(--outline-variant)'}`,
+                    border: `1px solid ${job.status === 'failed' ? 'var(--error)' : 'var(--outline-variant)'}`,
                   }}>
                     <FileText size={16} style={{ color: statusColor(job.status), flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>

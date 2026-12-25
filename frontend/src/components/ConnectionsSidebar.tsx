@@ -115,7 +115,7 @@ export default function ConnectionsSidebar({ noteId }: { noteId: string }) {
       }
     };
 
-    fetchAll();
+    void fetchAll();
     return () => { cancelled = true; };
   }, [noteId]);
 

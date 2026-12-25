@@ -72,7 +72,7 @@ export default function ResurfacingWidgets() {
             key={id}
             onClick={() => {
               setTab(id);
-              if (id === 'surprise' && !surprise) loadSurprise();
+              if (id === 'surprise' && !surprise) void loadSurprise();
             }}
             style={{
               flex: 1, padding: '10px 12px',

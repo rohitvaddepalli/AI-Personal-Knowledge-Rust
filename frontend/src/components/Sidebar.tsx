@@ -103,7 +103,7 @@ export function Sidebar({
         setLoadingTree(false);
       }
     };
-    fetchTree();
+    void fetchTree();
   }, [location.pathname]);
 
   return (

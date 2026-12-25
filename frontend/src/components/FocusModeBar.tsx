@@ -183,9 +183,11 @@ export default function FocusModeBar({ onPresetApply }: FocusModeBarProps) {
       )}
 
       {open && (
-        <div
+        <button
+          type="button"
+          aria-label="Close focus mode menu"
           onClick={() => setOpen(false)}
-          style={{ position: 'fixed', inset: 0, zIndex: 499 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 499, background: 'transparent', border: 'none', padding: 0 }}
         />
       )}
     </div>

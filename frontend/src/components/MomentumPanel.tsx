@@ -232,12 +232,14 @@ export default function MomentumPanel() {
             display: 'flex', gap: 6, overflowX: 'auto',
           }}>
             {milestones.map((m) => (
-              <div
+              <button
+                type="button"
                 key={m.id}
                 onClick={() => setVisibleMilestone(m)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 4,
                   background: 'var(--tertiary-container)',
+                  border: 'none',
                   borderRadius: 'var(--radius-full)',
                   padding: '3px 10px', cursor: 'pointer', flexShrink: 0,
                   fontSize: '0.625rem', color: 'var(--on-surface)',
@@ -246,7 +248,7 @@ export default function MomentumPanel() {
               >
                 <span>{m.emoji}</span>
                 {m.title}
-              </div>
+              </button>
             ))}
           </div>
         )}

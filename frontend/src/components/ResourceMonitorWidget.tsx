@@ -75,8 +75,7 @@ export default function ResourceMonitorWidget() {
       ref={widgetRef}
       style={{ position: 'fixed', zIndex: 60, left: pos.x, top: pos.y }}
     >
-      <button
-        onClick={() => setExpanded((v) => !v)}
+      <div
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -90,7 +89,6 @@ export default function ResourceMonitorWidget() {
           boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
           fontSize: '0.7rem',
           fontFamily: 'var(--font-mono)',
-          cursor: 'pointer',
           minWidth: expanded ? 340 : 260,
         }}
       >
@@ -100,7 +98,6 @@ export default function ResourceMonitorWidget() {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onClick={(e) => e.stopPropagation()}
           style={{
             cursor: 'grab',
             fontSize: '1rem',
@@ -113,8 +110,25 @@ export default function ResourceMonitorWidget() {
         >
           ⠿
         </span>
-        {compact}
-      </button>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            flex: 1,
+            background: 'none',
+            border: 'none',
+            color: 'inherit',
+            font: 'inherit',
+            padding: 0,
+            cursor: 'pointer',
+          }}
+        >
+          {compact}
+        </button>
+      </div>
 
       {expanded && (
         <div

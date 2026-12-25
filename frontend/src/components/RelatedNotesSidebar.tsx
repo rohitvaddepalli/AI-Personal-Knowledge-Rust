@@ -126,16 +126,18 @@ export default function RelatedNotesSidebar({ noteId, onInsertLink }: Props) {
           >
             {/* Title row */}
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, marginBottom: 5 }}>
-              <span
+              <button
+                type="button"
                 onClick={() => navigate(`/notes/${note.id}`)}
                 style={{
                   flex: 1, fontSize: '0.8125rem', fontFamily: 'var(--font-display)',
                   fontWeight: 600, color: 'var(--on-surface)', cursor: 'pointer',
                   lineHeight: 1.35, wordBreak: 'break-word',
+                  background: 'none', border: 'none', padding: 0, textAlign: 'left',
                 }}
               >
                 {note.title}
-              </span>
+              </button>
               <button
                 onClick={() => navigate(`/notes/${note.id}`)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--on-surface-dim)', padding: 1, flexShrink: 0 }}

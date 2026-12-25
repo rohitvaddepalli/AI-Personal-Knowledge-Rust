@@ -48,7 +48,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 // ── Message handler (from popup / content script) ─────────────────────────────
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  (async () => {
+  void (async () => {
     const { apiUrl } = await getSettings();
     try {
       if (msg.type === 'CLIP_TEXT') {

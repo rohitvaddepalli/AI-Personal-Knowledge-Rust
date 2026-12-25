@@ -234,6 +234,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     const isSelected = idx === selected;
     const base: React.CSSProperties = {
       display: 'flex', alignItems: 'center', gap: 12,
+      width: '100%', border: 'none', textAlign: 'left',
       padding: '9px 14px', borderRadius: 'var(--radius-md)',
       cursor: 'pointer', transition: 'background 120ms',
       background: isSelected ? 'var(--primary-dim)' : 'transparent',
@@ -241,7 +242,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
     if (item.kind === 'history') {
       return (
-        <div key={`h-${item.data.id}`} data-idx={idx} style={base}
+        <button type="button" key={`h-${item.data.id}`} data-idx={idx} style={base}
           onClick={() => execute(item)}
           onMouseEnter={() => setSelected(idx)}>
           <Clock size={13} style={{ color: 'var(--on-surface-dim)', flexShrink: 0 }} />
@@ -254,13 +255,13 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
             )}
           </div>
           <span style={{ fontSize: '0.5rem', color: 'var(--on-surface-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>recent</span>
-        </div>
+        </button>
       );
     }
 
     if (item.kind === 'command') {
       return (
-        <div key={`c-${item.data.id}`} data-idx={idx} style={base}
+        <button type="button" key={`c-${item.data.id}`} data-idx={idx} style={base}
           onClick={() => execute(item)}
           onMouseEnter={() => setSelected(idx)}>
           <span style={{ color: isSelected ? 'var(--primary)' : 'var(--on-surface-dim)', flexShrink: 0 }}>
@@ -282,13 +283,13 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
           }}>
             {item.data.category}
           </kbd>
-        </div>
+        </button>
       );
     }
 
     if (item.kind === 'note') {
       return (
-        <div key={`n-${item.data.id}`} data-idx={idx} style={base}
+        <button type="button" key={`n-${item.data.id}`} data-idx={idx} style={base}
           onClick={() => execute(item)}
           onMouseEnter={() => setSelected(idx)}>
           <FileText size={13} style={{ color: isSelected ? 'var(--secondary)' : 'var(--on-surface-dim)', flexShrink: 0 }} />
@@ -311,7 +312,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
             color: 'var(--secondary)', background: 'var(--secondary-container)',
             fontFamily: 'var(--font-mono)', flexShrink: 0,
           }}>Note</kbd>
-        </div>
+        </button>
       );
     }
 
