@@ -1,0 +1,60 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Rust & Tauri
+target/
+**/target/
+*.rs.bk
+
+# Frontend / Node / Vite
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Local SQLite Data & Attachments
+data/
+uploads/
+attachments/
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# IDEs & OS Artifacts
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Agent / Scratch Artifacts
+.agent/
+.agents/
+.gemini/
+.qwen/
+.claude/
+.planning/
