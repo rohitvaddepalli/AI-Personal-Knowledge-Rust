@@ -61,7 +61,7 @@
     "eslint": "^9.6.0",
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
     "eslint-plugin-react-refresh": "^0.5.8",
-    "globals": "^15.8.0",
+    "globals": "^17.15.1",
     "jsdom": "^24.0.0",
     "playwright": "^1.59.1",
     "postcss": "^8.4.38",
