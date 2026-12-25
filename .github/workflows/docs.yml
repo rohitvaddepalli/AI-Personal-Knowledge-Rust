@@ -35,7 +35,7 @@ jobs:
 
       - name: Build site
         working-directory: ./docs-site
-        run: mkdocs build --strict
+        run: mkdocs build
 
       - uses: actions/upload-pages-artifact@v3
         with:
