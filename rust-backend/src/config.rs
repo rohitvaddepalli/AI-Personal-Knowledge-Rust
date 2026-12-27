@@ -215,14 +215,6 @@ impl RuntimeSettings {
     pub fn save(&self, config: &AppConfig) -> std::io::Result<()> {
         let path = config.runtime_settings_path();
         let json = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        fs::write(&path, json)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&path)?.permissions();
-            perms.set_mode(0o600);
-            fs::set_permissions(&path, perms)?;
-        }
-        Ok(())
+        crate::security::write_secret_file(&path, json.as_bytes())
     }
 }

@@ -202,13 +202,78 @@ pub struct RuntimeSettingsPatch {
     pub llm: Option<Value>,
 }
 
+fn normalize_base_url(url: Option<&str>) -> &str {
+    url.map(|u| u.trim().trim_end_matches('/')).unwrap_or("")
+}
+
 async fn update_settings(
     State(state): State<AppState>,
     Json(patch): Json<RuntimeSettingsPatch>,
 ) -> Result<Json<Value>, AppError> {
     {
         let mut rt = state.runtime.write().await;
-        if let Some(v) = patch.ollama_base_url {
+        let next_ollama_base_url = if let Some(v) = patch.ollama_base_url {
+            crate::security::validate_provider_base_url("ollama", &v)
+                .map_err(AppError::bad_request)?;
+            Some(v.trim().to_string())
+        } else {
+            None
+        };
+
+        let next_llm = if let Some(llm_val) = patch.llm {
+            let mut parsed = serde_json::from_value::<crate::config::LlmSettings>(llm_val)
+                .map_err(|e| AppError::bad_request(format!("Invalid llm settings: {e}")))?;
+
+            for (provider, incoming) in parsed.providers.iter_mut() {
+                if let Some(ref raw_url) = incoming.base_url {
+                    let trimmed = raw_url.trim();
+                    if !trimmed.is_empty() {
+                        crate::security::validate_provider_base_url(provider, trimmed)
+                            .map_err(AppError::bad_request)?;
+                        incoming.base_url = Some(trimmed.to_string());
+                    } else {
+                        incoming.base_url = None;
+                    }
+                }
+
+                let existing = rt.llm.providers.get(provider);
+                let existing_has_key = existing
+                    .and_then(|e| e.api_key.as_deref())
+                    .map(|k| !k.trim().is_empty())
+                    .unwrap_or(false);
+                let base_url_changed = normalize_base_url(existing.and_then(|e| e.base_url.as_deref()))
+                    != normalize_base_url(incoming.base_url.as_deref());
+
+                match incoming.api_key.as_deref() {
+                    // Omitted key in PATCH preserves the previously stored secret ONLY when base_url is unchanged.
+                    None => {
+                        if existing_has_key && base_url_changed {
+                            return Err(AppError::bad_request(format!(
+                                "Changing '{provider}' base_url requires re-entering or clearing its api_key"
+                            )));
+                        }
+                        if let Some(existing_cfg) = existing {
+                            incoming.api_key = existing_cfg.api_key.clone();
+                        }
+                    }
+                    // Explicit empty/whitespace string clears the stored secret.
+                    Some(s) if s.trim().is_empty() => {
+                        incoming.api_key = None;
+                    }
+                    Some(_) => {}
+                }
+                incoming.has_api_key = incoming
+                    .api_key
+                    .as_deref()
+                    .map(|k| !k.trim().is_empty())
+                    .unwrap_or(false);
+            }
+            Some(parsed)
+        } else {
+            None
+        };
+
+        if let Some(v) = next_ollama_base_url {
             rt.ollama_base_url = v;
         }
         if let Some(v) = patch.low_resource_mode {
@@ -238,30 +303,8 @@ async fn update_settings(
         if let Some(v) = patch.auth_mode {
             rt.auth_mode = v;
         }
-        if let Some(llm_val) = patch.llm {
-            if let Ok(mut parsed) = serde_json::from_value::<crate::config::LlmSettings>(llm_val) {
-                for (provider, incoming) in parsed.providers.iter_mut() {
-                    match incoming.api_key.as_deref() {
-                        // Omitted key in PATCH preserves the previously stored secret.
-                        None => {
-                            if let Some(existing) = rt.llm.providers.get(provider) {
-                                incoming.api_key = existing.api_key.clone();
-                            }
-                        }
-                        // Explicit empty string clears the stored secret.
-                        Some("") => {
-                            incoming.api_key = None;
-                        }
-                        Some(_) => {}
-                    }
-                    incoming.has_api_key = incoming
-                        .api_key
-                        .as_deref()
-                        .map(|k| !k.trim().is_empty())
-                        .unwrap_or(false);
-                }
-                rt.llm = parsed;
-            }
+        if let Some(parsed) = next_llm {
+            rt.llm = parsed;
         }
         rt.save(&state.config)?;
     }

@@ -10,6 +10,13 @@ async fn main() {
         .parse()
         .expect("valid host:port");
 
+    if !addr.ip().is_loopback() && config.api_key.is_none() {
+        tracing::error!(
+            "Refusing to bind non-loopback address {addr} without SECOND_BRAIN_API_KEY configured."
+        );
+        std::process::exit(1);
+    }
+
     let state = AppState::new(config).expect("failed to initialize Second Brain state");
     if let Err(err) = serve(state, addr).await {
         tracing::error!("Server error: {err}");

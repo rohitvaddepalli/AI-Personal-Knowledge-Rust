@@ -27,6 +27,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "str
 sysinfo = "0.32"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 futures-util = "0.3"
+ring = "0.17"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 

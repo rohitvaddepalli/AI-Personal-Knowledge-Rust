@@ -4,8 +4,9 @@ use crate::{
     state::{AppState, IngestJob},
 };
 use axum::{
+    body::Bytes,
     extract::{Multipart, Path, Query, State},
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::Response,
     routing::{delete, get, post},
     Json, Router,
@@ -471,24 +472,21 @@ async fn import_url(
     State(state): State<AppState>,
     Json(req): Json<ImportUrlReq>,
 ) -> Result<Json<Value>, AppError> {
-    let resp = state
-        .http
-        .get(&req.url)
-        .timeout(std::time::Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(|e| AppError::bad_request(format!("Failed to fetch URL: {e}")))?;
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| AppError::bad_request(e.to_string()))?;
+    let (final_url, body) = crate::security::fetch_url_ssrf_safe(
+        &req.url,
+        crate::security::MAX_URL_IMPORT_BYTES,
+        crate::security::MAX_URL_REDIRECTS,
+    )
+    .await
+    .map_err(AppError::bad_request)?;
 
     let (title, text) = strip_html_tags(&body);
     let id = Uuid::new_v4().to_string();
     let tags_json = serde_json::to_string(&req.tags.unwrap_or_else(|| vec!["web".into()]))?;
+    let source_url = final_url.to_string();
     let content = format!(
         "Source: {}\n\n{}",
-        req.url,
+        source_url,
         text.chars().take(12000).collect::<String>()
     );
 
@@ -496,11 +494,11 @@ async fn import_url(
         let conn = state.db.get()?;
         conn.execute(
             "INSERT INTO notes (id, title, content, source, source_type, tags) VALUES (?1, ?2, ?3, ?4, 'url', ?5)",
-            params![id, title, content, req.url, tags_json],
+            params![id, title, content, source_url, tags_json],
         )?;
     }
     spawn_embed_note(state, id.clone(), title.clone(), content.clone());
-    Ok(Json(json!({ "id": id, "title": title, "source": req.url })))
+    Ok(Json(json!({ "id": id, "title": title, "source": source_url })))
 }
 
 async fn ingest_file(
@@ -674,12 +672,26 @@ fn load_webhooks(state: &AppState) -> Vec<Value> {
 
 fn save_webhooks(state: &AppState, hooks: &[Value]) -> Result<(), AppError> {
     let raw = serde_json::to_string_pretty(hooks)?;
-    std::fs::write(webhooks_path(state), raw)?;
+    crate::security::write_secret_file(&webhooks_path(state), raw.as_bytes())?;
     Ok(())
 }
 
+fn redact_webhook(entry: &Value) -> Value {
+    let has_secret = entry["secret"]
+        .as_str()
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    json!({
+        "id": entry["id"],
+        "name": entry["name"],
+        "source_label": entry["source_label"],
+        "has_secret": has_secret,
+        "created_at": entry["created_at"]
+    })
+}
+
 async fn list_webhooks(State(state): State<AppState>) -> Json<Vec<Value>> {
-    Json(load_webhooks(&state))
+    Json(load_webhooks(&state).iter().map(redact_webhook).collect())
 }
 
 #[derive(Deserialize)]
@@ -695,16 +707,37 @@ async fn register_webhook(
 ) -> Result<Json<Value>, AppError> {
     let mut hooks = load_webhooks(&state);
     let id = Uuid::new_v4().to_string();
-    let entry = json!({
+    let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let token_hash = crate::security::sha256_hex(token.as_bytes());
+    let secret = req
+        .secret
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let has_secret = secret.is_some();
+    let source_label = req.source_label.unwrap_or_else(|| "webhook".into());
+    let created_at = Local::now().to_rfc3339();
+
+    let stored = json!({
         "id": id,
         "name": req.name,
-        "source_label": req.source_label.unwrap_or_else(|| "webhook".into()),
-        "secret": req.secret,
-        "created_at": Local::now().to_rfc3339()
+        "source_label": source_label,
+        "token_hash": token_hash,
+        "secret": secret,
+        "created_at": created_at
     });
-    hooks.push(entry.clone());
+    hooks.push(stored);
     save_webhooks(&state, &hooks)?;
-    Ok(Json(entry))
+
+    // Return the raw token only once at creation time; never return the secret.
+    Ok(Json(json!({
+        "id": id,
+        "name": req.name,
+        "source_label": source_label,
+        "token": token,
+        "ingest_url": format!("/api/webhooks/ingest/{token}"),
+        "has_secret": has_secret,
+        "created_at": created_at
+    })))
 }
 
 async fn delete_webhook(
@@ -720,8 +753,39 @@ async fn delete_webhook(
 async fn ingest_webhook(
     State(state): State<AppState>,
     Path(token): Path<String>,
-    Json(payload): Json<Value>,
+    headers: HeaderMap,
+    raw_body: Bytes,
 ) -> Result<Json<Value>, AppError> {
+    let hooks = load_webhooks(&state);
+    let provided_hash = crate::security::sha256_hex(token.as_bytes());
+
+    let mut matched: Option<Value> = None;
+    for hook in &hooks {
+        if let Some(expected_hash) = hook["token_hash"].as_str() {
+            if crate::security::constant_time_eq(
+                provided_hash.as_bytes(),
+                expected_hash.as_bytes(),
+            ) {
+                matched = Some(hook.clone());
+            }
+        }
+    }
+
+    let hook = matched.ok_or_else(|| AppError::unauthorized("Invalid webhook token"))?;
+
+    if let Some(secret) = hook["secret"].as_str().filter(|s| !s.trim().is_empty()) {
+        let sig_header = headers
+            .get("x-webhook-signature")
+            .or_else(|| headers.get("x-hub-signature-256"))
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| AppError::unauthorized("Missing webhook signature"))?;
+
+        if !crate::security::hmac_sha256_verify_hex(secret.as_bytes(), &raw_body, sig_header) {
+            return Err(AppError::unauthorized("Invalid webhook signature"));
+        }
+    }
+
+    let payload: Value = serde_json::from_slice(&raw_body)?;
     let title = payload["title"]
         .as_str()
         .unwrap_or("Webhook Note")
@@ -731,6 +795,7 @@ async fn ingest_webhook(
         .or_else(|| payload["content"].as_str())
         .unwrap_or("")
         .to_string();
+    let hook_id = hook["id"].as_str().unwrap_or("unknown").to_string();
     let note_id = Uuid::new_v4().to_string();
     let conn = state.db.get()?;
     conn.execute(
@@ -739,7 +804,7 @@ async fn ingest_webhook(
     )?;
     conn.execute(
         "INSERT INTO webhook_calls (hook_id, note_id, payload_size) VALUES (?1, ?2, ?3)",
-        params![token, note_id, body.len() as i64],
+        params![hook_id, note_id, body.len() as i64],
     )?;
     Ok(Json(json!({ "status": "ingested", "note_id": note_id })))
 }

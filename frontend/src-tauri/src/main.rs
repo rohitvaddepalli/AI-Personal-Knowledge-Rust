@@ -1,8 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{fs, net::SocketAddr};
+use std::{
+    fs,
+    net::{SocketAddr, TcpListener},
+};
 
-use second_brain_core::{config::AppConfig, serve, state::AppState};
+use second_brain_core::{config::AppConfig, serve_listener, state::AppState};
 use serde::Serialize;
 use tauri::{
     menu::{Menu, PredefinedMenuItem, Submenu},
@@ -11,9 +14,9 @@ use tauri::{
 use uuid::Uuid;
 
 const API_HOST: &str = "127.0.0.1";
-const API_PORT: u16 = 31415;
 
 struct DesktopAuthToken(String);
+struct DesktopApiPort(u16);
 
 #[derive(Serialize)]
 #[allow(non_snake_case)]
@@ -27,11 +30,12 @@ struct DesktopRuntime {
 fn get_desktop_runtime(
     app: AppHandle,
     token: State<'_, DesktopAuthToken>,
+    port: State<'_, DesktopApiPort>,
 ) -> Result<DesktopRuntime, String> {
     let app_data_dir = ensure_app_data_dir(&app).map_err(|err| err.to_string())?;
 
     Ok(DesktopRuntime {
-        apiBaseUrl: format!("http://{API_HOST}:{API_PORT}"),
+        apiBaseUrl: format!("http://{API_HOST}:{}", port.0),
         appDataDir: app_data_dir.to_string_lossy().to_string(),
         apiToken: token.0.clone(),
     })
@@ -85,29 +89,40 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 fn start_embedded_backend<R: Runtime>(
     app: &AppHandle<R>,
     api_token: String,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<u16, Box<dyn std::error::Error>> {
     let app_data_dir = ensure_app_data_dir(app)?;
     let ollama_url = std::env::var("SECOND_BRAIN_OLLAMA_BASE_URL")
         .unwrap_or_else(|_| "http://127.0.0.1:11434".to_string());
 
+    // Bind an ephemeral loopback port to avoid hardcoded-port squatting/hijacking.
+    let std_listener = TcpListener::bind(format!("{API_HOST}:0").parse::<SocketAddr>()?)?;
+    let bound_port = std_listener.local_addr()?.port();
+    std_listener.set_nonblocking(true)?;
+
     let config = AppConfig::with_data_dir_and_key(
         app_data_dir,
         API_HOST.to_string(),
-        API_PORT,
+        bound_port,
         ollama_url,
         Some(api_token),
     );
     let state = AppState::new_with_mode(config, false)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
 
-    let addr: SocketAddr = format!("{API_HOST}:{API_PORT}").parse()?;
     tauri::async_runtime::spawn(async move {
-        if let Err(err) = serve(state, addr).await {
-            eprintln!("Embedded Rust backend error: {err}");
+        match tokio::net::TcpListener::from_std(std_listener) {
+            Ok(listener) => {
+                if let Err(err) = serve_listener(state, listener).await {
+                    eprintln!("Embedded Rust backend error: {err}");
+                }
+            }
+            Err(err) => {
+                eprintln!("Embedded Rust backend listener error: {err}");
+            }
         }
     });
 
-    Ok(())
+    Ok(bound_port)
 }
 
 fn generate_session_token() -> String {
@@ -126,8 +141,9 @@ fn main() {
         .setup(move |app| {
             let menu = build_menu(&app.handle())?;
             app.set_menu(menu)?;
-            start_embedded_backend(&app.handle(), backend_token.clone())
+            let bound_port = start_embedded_backend(&app.handle(), backend_token.clone())
                 .map_err(|e| tauri::Error::AssetNotFound(e.to_string()))?;
+            app.manage(DesktopApiPort(bound_port));
             Ok(())
         })
         .build(tauri::generate_context!())

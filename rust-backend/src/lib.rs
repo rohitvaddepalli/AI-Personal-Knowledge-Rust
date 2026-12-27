@@ -3,6 +3,7 @@ pub mod db;
 pub mod error;
 pub mod llm;
 pub mod routes;
+pub mod security;
 pub mod state;
 
 use axum::{
@@ -183,25 +184,106 @@ fn build_allowed_origins() -> Vec<HeaderValue> {
     origins
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
+fn build_allowed_hosts(api_host: &str) -> Option<Vec<String>> {
+    let trimmed_host = api_host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase();
+    let is_wildcard = trimmed_host == "0.0.0.0" || trimmed_host == "::";
+
+    let mut allowed: Vec<String> = Vec::new();
+    if is_wildcard {
+        if let Ok(extra) = std::env::var("SECOND_BRAIN_ALLOWED_HOSTS") {
+            for raw in extra.split(',') {
+                let h = raw
+                    .trim()
+                    .trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .to_ascii_lowercase();
+                if !h.is_empty() && h != "*" {
+                    allowed.push(h);
+                }
+            }
+        }
+        return if allowed.is_empty() {
+            None
+        } else {
+            Some(allowed)
+        };
     }
-    let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
+
+    allowed.push(trimmed_host.clone());
+    if security::is_loopback_host(&trimmed_host) {
+        for loopback in ["localhost", "127.0.0.1", "::1"] {
+            if !allowed.iter().any(|h| h == loopback) {
+                allowed.push(loopback.to_string());
+            }
+        }
     }
-    diff == 0
+    if let Ok(extra) = std::env::var("SECOND_BRAIN_ALLOWED_HOSTS") {
+        for raw in extra.split(',') {
+            let h = raw
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .to_ascii_lowercase();
+            if !h.is_empty() && h != "*" && !allowed.iter().any(|x| x == &h) {
+                allowed.push(h);
+            }
+        }
+    }
+    Some(allowed)
 }
 
-fn is_public_path(path: &str) -> bool {
-    path == "/api/health"
-        || path == "/api/garden"
-        || path == "/api/garden/rss"
-        || (path.starts_with("/api/garden/")
-            && !path.ends_with("/publish")
-            && !path.ends_with("/unpublish"))
-        || path.starts_with("/api/webhooks/ingest/")
+async fn host_validation(
+    State(state): State<AppState>,
+    req: Request<Body>,
+    next: Next,
+) -> Response {
+    if let Some(raw_host) = req.headers().get(axum::http::header::HOST) {
+        let Some(host_str) = raw_host.to_str().ok() else {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "detail": "Invalid Host header" })),
+            )
+                .into_response();
+        };
+        let Some(normalized) = security::normalize_host_header(host_str) else {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "detail": "Invalid Host header" })),
+            )
+                .into_response();
+        };
+        if let Some(allowed) = build_allowed_hosts(&state.config.api_host) {
+            if !allowed.iter().any(|h| h == &normalized) {
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({ "detail": "Host header not allowed" })),
+                )
+                    .into_response();
+            }
+        }
+    }
+    next.run(req).await
+}
+
+fn is_public_path(method: &Method, path: &str) -> bool {
+    if method == Method::GET || method == Method::HEAD {
+        if path == "/api/health" || path == "/api/garden" || path == "/api/garden/rss" {
+            return true;
+        }
+        if let Some(slug) = path.strip_prefix("/api/garden/") {
+            return !slug.is_empty() && !slug.contains('/');
+        }
+    }
+    if method == Method::POST {
+        if let Some(token) = path.strip_prefix("/api/webhooks/ingest/") {
+            return !token.is_empty() && !token.contains('/');
+        }
+    }
+    false
 }
 
 async fn api_key_auth(
@@ -209,7 +291,7 @@ async fn api_key_auth(
     req: Request<Body>,
     next: Next,
 ) -> Response {
-    if req.method() == Method::OPTIONS || is_public_path(req.uri().path()) {
+    if req.method() == Method::OPTIONS || is_public_path(req.method(), req.uri().path()) {
         return next.run(req).await;
     }
 
@@ -231,10 +313,10 @@ async fn api_key_auth(
         .map(str::trim);
 
     let authorized = x_api_key
-        .map(|k| constant_time_eq(k.as_bytes(), expected.as_bytes()))
+        .map(|k| security::constant_time_eq(k.as_bytes(), expected.as_bytes()))
         .unwrap_or(false)
         || bearer_token
-            .map(|k| constant_time_eq(k.as_bytes(), expected.as_bytes()))
+            .map(|k| security::constant_time_eq(k.as_bytes(), expected.as_bytes()))
             .unwrap_or(false);
 
     if authorized {
@@ -270,17 +352,26 @@ pub fn build_router(state: AppState) -> Router {
     routes::api_router(state.clone())
         .layer(middleware::from_fn(rate_limit_middleware))
         .layer(Extension(limiter))
-        .layer(middleware::from_fn_with_state(state, api_key_auth))
+        .layer(middleware::from_fn_with_state(state.clone(), api_key_auth))
+        .layer(middleware::from_fn_with_state(state, host_validation))
         .layer(middleware::from_fn(security_headers))
         .layer(cors)
 }
 
-pub async fn serve(state: AppState, addr: SocketAddr) -> Result<(), std::io::Error> {
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+pub async fn serve_listener(
+    state: AppState,
+    listener: tokio::net::TcpListener,
+) -> Result<(), std::io::Error> {
+    let addr = listener.local_addr()?;
     tracing::info!("Second Brain Rust backend listening on http://{addr}");
     axum::serve(
         listener,
         build_router(state).into_make_service_with_connect_info::<SocketAddr>(),
     )
     .await
+}
+
+pub async fn serve(state: AppState, addr: SocketAddr) -> Result<(), std::io::Error> {
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    serve_listener(state, listener).await
 }

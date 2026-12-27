@@ -214,7 +214,8 @@ async fn call_openai_compatible(
     prompt: &str,
     max_tokens: usize,
 ) -> Result<String, String> {
-    let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
+    let parsed = crate::security::validate_provider_base_url("openai", base_url)?;
+    let url = format!("{}/chat/completions", parsed.as_str().trim_end_matches('/'));
     let body = serde_json::json!({
         "model": model,
         "messages": [
