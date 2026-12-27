@@ -123,7 +123,7 @@ export default function Review() {
             <div style={{
               width: `${((currentIndex) / dueNotes.length) * 100}%`,
               height: '100%',
-              background: 'linear-gradient(90deg, var(--primary), var(--primary-container))',
+              background: 'linear-gradient(90deg, var(--primary), var(--secondary))',
               transition: 'width 300ms cubic-bezier(0.16, 1, 0.3, 1)',
             }} />
           </div>

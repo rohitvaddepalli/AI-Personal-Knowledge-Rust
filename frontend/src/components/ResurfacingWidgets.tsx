@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Clock, Archive, Shuffle, ChevronRight } from 'lucide-react';
+import { Clock, Archive, Shuffle, ChevronRight, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../lib/api';
 
@@ -203,13 +203,16 @@ export default function ResurfacingWidgets() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {surprise.hook && (
                   <div style={{
-                    padding: '8px 12px',
+                    padding: '9px 12px',
                     background: 'var(--primary-container)',
                     borderRadius: 'var(--radius-sm)',
-                    fontSize: '0.75rem', color: 'var(--on-surface)',
+                    borderLeft: '2px solid var(--primary)',
+                    fontSize: '0.75rem', color: 'var(--on-primary-container)',
                     fontStyle: 'italic', lineHeight: 1.5,
+                    display: 'flex', alignItems: 'center', gap: 8,
                   }}>
-                    ✨ {surprise.hook}
+                    <Sparkles size={13} style={{ flexShrink: 0 }} />
+                    <span>{surprise.hook}</span>
                   </div>
                 )}
                 <button

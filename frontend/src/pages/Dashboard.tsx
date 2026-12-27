@@ -1,6 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sparkles, X, PenTool, Shuffle, Search, Brain, AlertCircle, Inbox, RefreshCw, Zap, ArrowRight, BookOpen } from 'lucide-react';
+import {
+  Sparkles, X, PenTool, Shuffle, Search, Brain, AlertCircle,
+  Inbox, RefreshCw, Zap, ArrowRight, BookOpen, ArrowUpRight,
+  Network, FileText,
+} from 'lucide-react';
 import { apiUrl } from '../lib/api';
 import MomentumPanel from '../components/MomentumPanel';
 import ResurfacingWidgets from '../components/ResurfacingWidgets';
@@ -13,6 +17,40 @@ function getErrorMessage(status: number) {
   return `Request failed with status ${status}.`;
 }
 
+function friendlyFetchError(err: unknown, fallback: string) {
+  if (err instanceof TypeError || (err instanceof Error && /failed to fetch/i.test(err.message))) {
+    return 'Local backend is offline. Start the Second Brain server to load your notes and insights.';
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function formatDateLabel(): string {
+  return new Date().toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+function timeAgo(dateStr?: string): string {
+  if (!dateStr) return '';
+  const date = new Date(dateStr);
+  if (isNaN(date.getTime())) return '';
+  const diff = Date.now() - date.getTime();
+  if (diff <= 0) return 'now';
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -29,12 +67,15 @@ export default function Dashboard() {
     total_notes: number;
   } | null>(null);
 
+  const greeting = useMemo(() => getGreeting(), []);
+  const dateLabel = useMemo(() => formatDateLabel(), []);
+
   useEffect(() => {
     fetchInsights();
     fetchRecentNotes();
     fetch(apiUrl('/api/inbox/stats'))
-      .then((r) => r.json())
-      .then(setTodayStats)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setTodayStats(d); })
       .catch(console.error);
   }, []);
 
@@ -48,7 +89,7 @@ export default function Dashboard() {
     } catch (e) {
       console.error(e);
       setInsights([]);
-      setInsightsError(e instanceof Error ? e.message : 'Failed to load insights.');
+      setInsightsError(friendlyFetchError(e, 'Failed to load insights.'));
     }
   };
 
@@ -57,13 +98,12 @@ export default function Dashboard() {
       const res = await fetch(apiUrl('/api/notes?limit=10'));
       if (!res.ok) throw new Error(getErrorMessage(res.status));
       const data = await res.json();
-      const notes = Array.isArray(data) ? data.slice(0, 10) : [];
-      setRecentNotes(notes);
+      setRecentNotes(Array.isArray(data) ? data.slice(0, 8) : []);
       setRecentNotesError(null);
     } catch (e) {
       console.error(e);
       setRecentNotes([]);
-      setRecentNotesError(e instanceof Error ? e.message : 'Failed to load recent notes.');
+      setRecentNotesError(friendlyFetchError(e, 'Failed to load recent notes.'));
     }
   };
 
@@ -72,7 +112,7 @@ export default function Dashboard() {
     try {
       await fetch(apiUrl('/api/insights/generate'), { method: 'POST' });
       await fetchInsights();
-      setTimeout(() => setGenerating(false), 2000);
+      setTimeout(() => setGenerating(false), 1600);
     } catch (e) {
       console.error(e);
       setGenerating(false);
@@ -88,80 +128,195 @@ export default function Dashboard() {
     }
   };
 
-  const quickActions = [
-    { icon: PenTool, label: 'Capture', action: () => navigate('/notes/new') },
-    { icon: Shuffle, label: 'Surprise', action: async () => {
-      try {
-        const res = await fetch(apiUrl('/api/notes?limit=50'));
-        if (!res.ok) throw new Error('Failed to fetch notes');
-        const notes = await res.json();
-        if (!Array.isArray(notes) || notes.length === 0) {
-          navigate('/notes');
-          return;
-        }
-        const rand = notes[Math.floor(Math.random() * notes.length)];
-        navigate(`/notes/${rand.id}`);
-      } catch {
-        if (recentNotes.length > 0) {
-          navigate(`/notes/${recentNotes[Math.floor(Math.random() * recentNotes.length)].id}`);
-        } else {
-          navigate('/notes');
-        }
+  const handleSurprise = async () => {
+    try {
+      const res = await fetch(apiUrl('/api/notes?limit=50'));
+      if (!res.ok) throw new Error('Failed to fetch notes');
+      const notes = await res.json();
+      if (!Array.isArray(notes) || notes.length === 0) {
+        navigate('/notes');
+        return;
       }
-    }},
-    { icon: Search, label: 'Search', action: () => navigate('/notes') },
-    { icon: Brain, label: 'Think', action: () => navigate('/ask') },
+      const rand = notes[Math.floor(Math.random() * notes.length)];
+      navigate(`/notes/${rand.id}`);
+    } catch {
+      if (recentNotes.length > 0) {
+        navigate(`/notes/${recentNotes[Math.floor(Math.random() * recentNotes.length)].id}`);
+      } else {
+        navigate('/notes');
+      }
+    }
+  };
+
+  const quickActions = [
+    {
+      icon: PenTool,
+      label: 'Capture Thought',
+      desc: 'Open block editor',
+      shortcut: 'Ctrl N',
+      accent: 'var(--primary)',
+      bg: 'var(--primary-container)',
+      action: () => navigate('/notes/new'),
+    },
+    {
+      icon: Brain,
+      label: 'Ask Your Brain',
+      desc: 'Synthesize with AI',
+      shortcut: 'AI RAG',
+      accent: 'var(--secondary)',
+      bg: 'var(--secondary-container)',
+      action: () => navigate('/ask'),
+    },
+    {
+      icon: Search,
+      label: 'Search Vault',
+      desc: 'FTS5 + semantic',
+      shortcut: 'Ctrl K',
+      accent: 'var(--tertiary)',
+      bg: 'var(--tertiary-container)',
+      action: () => navigate('/notes'),
+    },
+    {
+      icon: Shuffle,
+      label: 'Serendipity',
+      desc: 'Resurface a note',
+      shortcut: 'Random',
+      accent: 'var(--on-surface)',
+      bg: 'var(--surface-container-high)',
+      action: handleSurprise,
+    },
   ];
 
+  const nextAction = useMemo(() => {
+    if (!todayStats) return null;
+    if (todayStats.captured_today > 0 && todayStats.connected_notes === 0) {
+      return {
+        icon: <Inbox size={15} />,
+        label: 'You have unprocessed notes waiting in Inbox.',
+        href: '/inbox',
+        cta: 'Triage Inbox',
+      };
+    }
+    if (todayStats.due_review > 0) {
+      return {
+        icon: <RefreshCw size={15} />,
+        label: `${todayStats.due_review} note${todayStats.due_review > 1 ? 's' : ''} ready for spaced repetition review.`,
+        href: '/review',
+        cta: 'Review Now',
+      };
+    }
+    if (todayStats.captured_today > 0) {
+      return {
+        icon: <Brain size={15} />,
+        label: 'Connect or interrogate today’s captures with Ask Brain.',
+        href: '/ask',
+        cta: 'Ask Brain',
+      };
+    }
+    return {
+      icon: <PenTool size={15} />,
+      label: 'Start a fresh note to build momentum in your vault today.',
+      href: '/notes/new',
+      cta: 'Write Note',
+    };
+  }, [todayStats]);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 28, height: '100%', overflowY: 'auto' }}>
-      {/* ═══ Header ═══ */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
-          <div className="label-xs" style={{ color: 'var(--primary)', marginBottom: 6 }}>
-            ● Second Brain
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1280, width: '100%', margin: '0 auto' }}>
+      {/* ═══ Editorial Hero Masthead ═══ */}
+      <section
+        className="nv-bento-card"
+        style={{
+          padding: '28px 32px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+          gap: 20,
+          background:
+            'linear-gradient(125deg, var(--primary-container) 0%, var(--surface-container) 48%, var(--surface-container) 100%)',
+          position: 'relative',
+          overflow: 'hidden',
+        }}
+      >
+        <div style={{ maxWidth: 620, position: 'relative', zIndex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+            <span className="label-xs" style={{ color: 'var(--primary)' }}>
+              {dateLabel}
+            </span>
+            {todayStats && (
+              <span
+                className="mono"
+                style={{
+                  fontSize: '0.625rem',
+                  color: 'var(--on-surface-dim)',
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-full)',
+                  background: 'var(--surface-container-lowest)',
+                  border: '1px solid var(--outline-variant)',
+                }}
+              >
+                {todayStats.total_notes} notes indexed
+              </span>
+            )}
           </div>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 700 }}>
-            Dashboard
-          </h1>
-        </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <FocusModeBar />
-          <button
-            onClick={() => setShowWeeklyDigest(true)}
+          <h1
             style={{
-              display: 'flex', alignItems: 'center', gap: 6,
-              padding: '6px 12px',
-              background: 'var(--surface-container)',
-              border: '1px solid var(--outline-variant)',
-              borderRadius: 'var(--radius-full)',
-              color: 'var(--on-surface-variant)',
-              fontSize: '0.75rem', fontFamily: 'var(--font-display)', fontWeight: 600,
-              cursor: 'pointer', transition: 'all 200ms',
+              fontFamily: 'var(--font-serif)',
+              fontSize: 'clamp(2.1rem, 3.6vw, 3rem)',
+              fontWeight: 400,
+              lineHeight: 1.04,
+              letterSpacing: '-0.02em',
+              marginBottom: 8,
             }}
           >
-            <BookOpen size={12} /> Weekly Digest
-          </button>
-          <span style={{
-            fontSize: '0.6875rem', color: 'var(--on-surface-dim)',
-            fontFamily: 'var(--font-mono)', padding: '4px 8px',
-            background: 'var(--surface-container)', borderRadius: 'var(--radius-sm)',
-          }}>
-            Ctrl K <span style={{ opacity: 0.5 }}>Open notes</span>
-          </span>
+            {greeting}, <em style={{ fontStyle: 'italic', color: 'var(--primary)' }}>thinker.</em>
+          </h1>
+          <p style={{ fontSize: '0.9rem', color: 'var(--on-surface-variant)', maxWidth: 520 }}>
+            A quiet, local-first sanctuary for capturing ideas, linking concepts, and revisiting what matters.
+          </p>
         </div>
-      </div>
+
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', position: 'relative', zIndex: 1 }}>
+          <FocusModeBar />
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setShowWeeklyDigest(true)}
+            style={{ borderRadius: 'var(--radius-full)', padding: '6px 14px', fontSize: '0.75rem' }}
+          >
+            <BookOpen size={13} /> Weekly Digest
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => navigate('/notes/new')}
+            style={{ borderRadius: 'var(--radius-full)', padding: '7px 16px', fontSize: '0.75rem' }}
+          >
+            <PenTool size={13} /> New Note
+          </button>
+        </div>
+      </section>
 
       {/* Error Banner */}
       {(insightsError || recentNotesError) && (
-        <div style={{
-          borderRadius: 'var(--radius-md)', padding: '12px 16px',
-          background: 'var(--error-container)', fontSize: '0.8125rem',
-          color: 'var(--on-surface)', display: 'flex', alignItems: 'center', gap: 10,
-        }}>
-          <AlertCircle size={14} style={{ color: 'var(--error)', flexShrink: 0 }} />
+        <div
+          style={{
+            borderRadius: 'var(--radius-lg)',
+            padding: '12px 16px',
+            background: 'var(--error-container)',
+            border: '1px solid var(--error)',
+            fontSize: '0.8125rem',
+            color: 'var(--on-surface)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <AlertCircle size={15} style={{ color: 'var(--error)', flexShrink: 0 }} />
           <span style={{ flex: 1 }}>{insightsError ?? recentNotesError}</span>
           <button
+            type="button"
             className="btn-ghost"
             onClick={() => { fetchInsights(); fetchRecentNotes(); }}
             style={{ fontSize: '0.75rem', flexShrink: 0 }}
@@ -171,288 +326,491 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ═══ Welcome ═══ */}
-      <div>
-        <h2 style={{
-          fontFamily: 'var(--font-display)', fontSize: '1.5rem',
-          fontWeight: 600, marginBottom: 6, color: 'var(--on-surface)',
-        }}>
-          Welcome to your space.
-        </h2>
-        <p style={{ fontSize: '0.875rem', color: 'var(--on-surface-variant)' }}>
-          A calm environment for capturing, connecting, and deep thinking.
-        </p>
-      </div>
-
-      {/* ═══ Today's Progress Pipeline ═══ */}
-      {todayStats && (
-        <div style={{
-          borderRadius: 'var(--radius-xl)', overflow: 'hidden',
-          border: '1px solid var(--outline-variant)',
-          background: 'var(--surface-container)',
-        }}>
-          {/* Header */}
-          <div style={{
-            padding: '14px 18px',
-            borderBottom: '1px solid var(--outline-variant)',
-            display: 'flex', alignItems: 'center', gap: 10,
-          }}>
-            <Zap size={16} style={{ color: 'var(--primary)' }} />
-            <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '0.875rem' }}>
-              Today's Progress
-            </span>
-            <span style={{
-              marginLeft: 'auto', fontSize: '0.625rem', fontFamily: 'var(--font-mono)',
-              color: 'var(--on-surface-dim)', fontWeight: 600,
-            }}>
-              {todayStats.total_notes} total notes
-            </span>
-          </div>
-
-          {/* 3-step pipeline */}
-          <div style={{
-            display: 'grid', gridTemplateColumns: '1fr auto 1fr auto 1fr',
-            padding: '16px 20px', gap: 8, alignItems: 'center',
-          }}>
-            {/* Capture */}
-            <div onClick={() => navigate('/notes/new')} style={{ textAlign: 'center', cursor: 'pointer' }}>
-              <div style={{
-                width: 48, height: 48, borderRadius: 'var(--radius-lg)',
-                margin: '0 auto 8px',
-                background: todayStats.captured_today > 0 ? 'var(--primary)' : 'var(--surface-container-high)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'all 200ms',
-              }}>
-                <PenTool size={20} style={{ color: todayStats.captured_today > 0 ? 'var(--on-primary)' : 'var(--on-surface-dim)' }} />
-              </div>
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.875rem', color: 'var(--on-surface)', marginBottom: 2 }}>Capture</div>
-              <div style={{ fontSize: '0.6875rem', color: todayStats.captured_today > 0 ? 'var(--secondary)' : 'var(--on-surface-dim)' }}>
-                {todayStats.captured_today > 0 ? `${todayStats.captured_today} today ✓` : '+ Add notes'}
-              </div>
-            </div>
-
-            <ArrowRight size={14} style={{ color: 'var(--on-surface-dim)', opacity: 0.4 }} />
-
-            {/* Connect */}
-            <div onClick={() => navigate('/notes')} style={{ textAlign: 'center', cursor: 'pointer' }}>
-              <div style={{
-                width: 48, height: 48, borderRadius: 'var(--radius-lg)',
-                margin: '0 auto 8px',
-                background: todayStats.connected_notes > 0 ? 'var(--secondary)' : 'var(--surface-container-high)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'all 200ms',
-              }}>
-                <Inbox size={20} style={{ color: todayStats.connected_notes > 0 ? '#fff' : 'var(--on-surface-dim)' }} />
-              </div>
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.875rem', color: 'var(--on-surface)', marginBottom: 2 }}>Connect</div>
-              <div style={{ fontSize: '0.6875rem', color: todayStats.connected_notes > 0 ? 'var(--secondary)' : 'var(--on-surface-dim)' }}>
-                {todayStats.connected_notes > 0 ? `${todayStats.connected_notes} linked ✓` : 'Tag & link notes'}
-              </div>
-            </div>
-
-            <ArrowRight size={14} style={{ color: 'var(--on-surface-dim)', opacity: 0.4 }} />
-
-            {/* Review */}
-            <div onClick={() => navigate('/review')} style={{ textAlign: 'center', cursor: 'pointer' }}>
-              <div style={{
-                width: 48, height: 48, borderRadius: 'var(--radius-lg)',
-                margin: '0 auto 8px',
-                background: todayStats.due_review === 0 ? 'var(--tertiary)' : 'var(--surface-container-high)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'all 200ms',
-              }}>
-                <RefreshCw size={20} style={{ color: todayStats.due_review === 0 ? '#fff' : 'var(--error)' }} />
-              </div>
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.875rem', color: 'var(--on-surface)', marginBottom: 2 }}>Review</div>
-              <div style={{ fontSize: '0.6875rem', color: todayStats.due_review > 0 ? 'var(--error)' : 'var(--secondary)' }}>
-                {todayStats.due_review > 0 ? `${todayStats.due_review} due` : 'All caught up ✓'}
-              </div>
-            </div>
-          </div>
-
-          {/* Next best action */}
-          {(() => {
-            let action = { icon: <PenTool size={14} />, label: 'Start capturing your first note', href: '/notes/new', cta: 'Write now' };
-            if (todayStats.captured_today > 0 && todayStats.connected_notes === 0)
-              action = { icon: <Inbox size={14} />, label: 'You have unprocessed notes in Inbox', href: '/inbox', cta: 'Open Inbox' };
-            else if (todayStats.due_review > 0)
-              action = { icon: <RefreshCw size={14} />, label: `${todayStats.due_review} note${todayStats.due_review > 1 ? 's' : ''} due for review`, href: '/review', cta: 'Review now' };
-            else if (todayStats.captured_today > 0)
-              action = { icon: <Brain size={14} />, label: 'Ask your brain about today\'s captures', href: '/ask', cta: 'Ask Brain' };
-            return (
-              <div style={{
-                margin: '0 16px 16px',
-                padding: '10px 14px', borderRadius: 'var(--radius-md)',
-                background: 'var(--primary-container)',
-                display: 'flex', alignItems: 'center', gap: 10,
-              }}>
-                <span style={{ color: 'var(--primary)' }}>{action.icon}</span>
-                <span style={{ flex: 1, fontSize: '0.8125rem', color: 'var(--on-surface)', fontFamily: 'var(--font-display)' }}>
-                  {action.label}
-                </span>
-                <button
-                  className="btn"
-                  onClick={() => navigate(action.href)}
-                  style={{ fontSize: '0.75rem', padding: '6px 12px', gap: 6 }}
-                >
-                  {action.cta} <ArrowRight size={12} />
-                </button>
-              </div>
-            );
-          })()}
-        </div>
-      )}
-
-      {/* ═══ Momentum Panel ═══ */}
-      <MomentumPanel />
-
-      {/* ═══ Quick Actions ═══ */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      {/* ═══ Quick Action Studio Strip ═══ */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+          gap: 12,
+        }}
+      >
         {quickActions.map((action) => {
           const Icon = action.icon;
           return (
             <button
               key={action.label}
+              type="button"
               onClick={action.action}
+              className="nv-bento-card"
               style={{
-                display: 'flex', flexDirection: 'column', alignItems: 'center',
-                gap: 8, padding: '20px 12px',
-                background: 'var(--surface-container)',
-                borderRadius: 'var(--radius-lg)', border: '1px solid var(--outline-variant)',
-                cursor: 'pointer', color: 'var(--on-surface-variant)',
-                fontFamily: 'var(--font-display)', fontSize: '0.8125rem',
-                fontWeight: 500, transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                gap: 12,
+                padding: '16px 18px',
+                cursor: 'pointer',
+                textAlign: 'left',
               }}
-              onMouseEnter={e => {
-                e.currentTarget.style.background = 'var(--surface-container-high)';
-                e.currentTarget.style.color = 'var(--on-surface)';
+              onMouseEnter={(e) => {
                 e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.borderColor = 'var(--primary)';
               }}
-              onMouseLeave={e => {
-                e.currentTarget.style.background = 'var(--surface-container)';
-                e.currentTarget.style.color = 'var(--on-surface-variant)';
+              onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.borderColor = 'var(--outline-variant)';
               }}
             >
-              <Icon size={20} strokeWidth={1.5} />
-              {action.label}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                <div
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 11,
+                    background: action.bg,
+                    color: action.accent,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    border: '1px solid var(--outline-variant)',
+                  }}
+                >
+                  <Icon size={17} strokeWidth={1.9} />
+                </div>
+                <span className="kbd-chip">{action.shortcut}</span>
+              </div>
+              <div style={{ minWidth: 0, width: '100%' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--on-surface)', marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {action.label}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--on-surface-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {action.desc}
+                </div>
+              </div>
             </button>
           );
         })}
       </div>
 
-      {/* ═══ Resurfacing Widgets ═══ */}
-      <ResurfacingWidgets />
+      {/* ═══ Row 1 Bento: Daily Pipeline + Momentum ═══ */}
+      <div className="nv-bento-grid">
+        {todayStats && (
+          <div
+            className="nv-bento-card"
+            style={{
+              gridColumn: 'span 7 / span 7',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div
+              style={{
+                padding: '14px 20px',
+                borderBottom: '1px solid var(--outline-variant)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <Zap size={15} style={{ color: 'var(--primary)' }} />
+              <span style={{ fontWeight: 600, fontSize: '0.84375rem' }}>
+                Today’s Knowledge Flow
+              </span>
+              <span
+                className="mono"
+                style={{
+                  marginLeft: 'auto',
+                  fontSize: '0.6875rem',
+                  color: 'var(--on-surface-dim)',
+                }}
+              >
+                {todayStats.total_notes} total
+              </span>
+            </div>
 
-      {/* ═══ Two Column: Recent Notes + Deep Insights ═══ */}
-      <div style={{ display: 'flex', gap: 24, flex: 1, minHeight: 0 }}>
-        {/* Recent Notes — left column */}
-        <div style={{ flex: 3, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-            <h3 style={{ fontFamily: 'var(--font-display)' }}>Recent Notes</h3>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr auto 1fr auto 1fr',
+                padding: '22px 24px 18px',
+                gap: 10,
+                alignItems: 'center',
+                flex: 1,
+              }}
+            >
+              {/* Capture */}
+              <button
+                type="button"
+                onClick={() => navigate('/notes/new')}
+                style={{
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 8,
+                  borderRadius: 'var(--radius-md)',
+                }}
+              >
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 14,
+                    margin: '0 auto 10px',
+                    background: todayStats.captured_today > 0 ? 'var(--primary)' : 'var(--surface-container-high)',
+                    color: todayStats.captured_today > 0 ? 'var(--on-primary)' : 'var(--on-surface-dim)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: todayStats.captured_today > 0 ? 'var(--shadow-glow)' : 'none',
+                    transition: 'transform 180ms',
+                  }}
+                >
+                  <PenTool size={20} />
+                </div>
+                <div style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--on-surface)', marginBottom: 2 }}>
+                  Capture
+                </div>
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: '0.6875rem',
+                    color: todayStats.captured_today > 0 ? 'var(--secondary)' : 'var(--on-surface-dim)',
+                  }}
+                >
+                  {todayStats.captured_today > 0 ? `${todayStats.captured_today} today` : '+ Add note'}
+                </div>
+              </button>
+
+              <ArrowRight size={15} style={{ color: 'var(--on-surface-dim)', opacity: 0.45 }} />
+
+              {/* Connect */}
+              <button
+                type="button"
+                onClick={() => navigate('/graph')}
+                style={{
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 8,
+                  borderRadius: 'var(--radius-md)',
+                }}
+              >
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 14,
+                    margin: '0 auto 10px',
+                    background: todayStats.connected_notes > 0 ? 'var(--secondary)' : 'var(--surface-container-high)',
+                    color: todayStats.connected_notes > 0 ? 'var(--on-secondary)' : 'var(--on-surface-dim)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'transform 180ms',
+                  }}
+                >
+                  <Network size={20} />
+                </div>
+                <div style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--on-surface)', marginBottom: 2 }}>
+                  Connect
+                </div>
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: '0.6875rem',
+                    color: todayStats.connected_notes > 0 ? 'var(--secondary)' : 'var(--on-surface-dim)',
+                  }}
+                >
+                  {todayStats.connected_notes > 0 ? `${todayStats.connected_notes} linked` : 'Link ideas'}
+                </div>
+              </button>
+
+              <ArrowRight size={15} style={{ color: 'var(--on-surface-dim)', opacity: 0.45 }} />
+
+              {/* Review */}
+              <button
+                type="button"
+                onClick={() => navigate('/review')}
+                style={{
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 8,
+                  borderRadius: 'var(--radius-md)',
+                }}
+              >
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 14,
+                    margin: '0 auto 10px',
+                    background: todayStats.due_review === 0 ? 'var(--secondary-container)' : 'var(--primary-container)',
+                    color: todayStats.due_review === 0 ? 'var(--on-secondary-container)' : 'var(--primary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: '1px solid var(--outline-variant)',
+                    transition: 'transform 180ms',
+                  }}
+                >
+                  <RefreshCw size={20} />
+                </div>
+                <div style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--on-surface)', marginBottom: 2 }}>
+                  Review
+                </div>
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: '0.6875rem',
+                    color: todayStats.due_review > 0 ? 'var(--primary)' : 'var(--secondary)',
+                  }}
+                >
+                  {todayStats.due_review > 0 ? `${todayStats.due_review} due` : 'Caught up'}
+                </div>
+              </button>
+            </div>
+
+            {nextAction && (
+              <div
+                style={{
+                  margin: '0 18px 18px',
+                  padding: '11px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--primary-container)',
+                  border: '1px solid var(--primary-dim)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <span style={{ color: 'var(--primary)', display: 'flex' }}>{nextAction.icon}</span>
+                <span
+                  style={{
+                    flex: 1,
+                    fontSize: '0.8125rem',
+                    color: 'var(--on-primary-container)',
+                    fontWeight: 500,
+                  }}
+                >
+                  {nextAction.label}
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => navigate(nextAction.href)}
+                  style={{ fontSize: '0.72rem', padding: '6px 12px' }}
+                >
+                  {nextAction.cta} <ArrowRight size={12} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div style={{ gridColumn: todayStats ? 'span 5 / span 5' : 'span 12 / span 12', minWidth: 0 }}>
+          <MomentumPanel />
+        </div>
+      </div>
+
+      {/* ═══ Row 2 Bento: Recent Notes + Deep Insights ═══ */}
+      <div className="nv-bento-grid">
+        {/* Recent Notes — Archival Index Cards */}
+        <section style={{ gridColumn: 'span 7 / span 7', display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', padding: '0 2px' }}>
+            <div>
+              <span className="label-xs" style={{ color: 'var(--primary)', display: 'block', marginBottom: 2 }}>
+                Vault Index
+              </span>
+              <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '1.65rem', fontWeight: 400 }}>
+                Recent Notes
+              </h2>
+            </div>
             <Link
               to="/notes"
               style={{
-                fontSize: '0.75rem', color: 'var(--primary)',
-                textDecoration: 'none', fontWeight: 500,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: '0.78125rem',
+                color: 'var(--primary)',
+                fontWeight: 600,
               }}
             >
-              View all →
+              Browse all <ArrowUpRight size={14} />
             </Link>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {recentNotes.length === 0 ? (
-              <div style={{
-                padding: 40, textAlign: 'center', color: 'var(--on-surface-dim)',
-                fontSize: '0.8125rem', background: 'var(--surface-container)',
-                borderRadius: 'var(--radius-lg)',
-              }}>
-                No notes yet. Create your first thought.
+          {recentNotes.length === 0 ? (
+            <div
+              className="nv-bento-card"
+              style={{
+                padding: '48px 24px',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 10,
+              }}
+            >
+              <div
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  background: 'var(--primary-container)',
+                  color: 'var(--primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <FileText size={20} />
               </div>
-            ) : (
-              recentNotes.map((note) => (
+              <div style={{ fontWeight: 600, fontSize: '0.9375rem' }}>Your vault is quiet for now</div>
+              <p style={{ fontSize: '0.8125rem', color: 'var(--on-surface-dim)', maxWidth: 320 }}>
+                Capture your first thought, meeting note, or research snippet to bring your knowledge graph to life.
+              </p>
+              <button type="button" className="btn" onClick={() => navigate('/notes/new')} style={{ marginTop: 6 }}>
+                <PenTool size={13} /> Create First Note
+              </button>
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                gap: 10,
+              }}
+            >
+              {recentNotes.map((note) => (
                 <Link
                   key={note.id}
                   to={`/notes/${note.id}`}
+                  className="nv-bento-card"
                   style={{
-                    textDecoration: 'none', color: 'inherit',
-                    padding: '14px 18px',
-                    background: 'var(--surface-container)',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--outline-variant)',
-                    transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-                    display: 'block',
+                    textDecoration: 'none',
+                    color: 'inherit',
+                    padding: '16px 18px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    borderRadius: 'var(--radius-lg)',
                   }}
-                  onMouseEnter={e => {
-                    e.currentTarget.style.background = 'var(--surface-container-high)';
-                    e.currentTarget.style.borderColor = 'var(--outline)';
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--primary)';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
                   }}
-                  onMouseLeave={e => {
-                    e.currentTarget.style.background = 'var(--surface-container)';
+                  onMouseLeave={(e) => {
                     e.currentTarget.style.borderColor = 'var(--outline-variant)';
+                    e.currentTarget.style.transform = 'translateY(0)';
                   }}
                 >
-                  <div style={{
-                    fontFamily: 'var(--font-display)', fontWeight: 600,
-                    fontSize: '0.875rem', color: 'var(--on-surface)',
-                    marginBottom: 4,
-                  }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span className="mono" style={{ fontSize: '0.625rem', color: 'var(--on-surface-dim)' }}>
+                      {timeAgo(note.updated_at || note.created_at) || 'Note'}
+                    </span>
+                    <ArrowUpRight size={13} style={{ color: 'var(--on-surface-dim)', opacity: 0.6 }} />
+                  </div>
+                  <div
+                    style={{
+                      fontWeight: 600,
+                      fontSize: '0.9rem',
+                      color: 'var(--on-surface)',
+                      lineHeight: 1.3,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
                     {note.title || 'Untitled Note'}
                   </div>
-                  <div style={{
-                    fontSize: '0.75rem', color: 'var(--on-surface-dim)',
-                    lineHeight: 1.4, overflow: 'hidden',
-                    display: '-webkit-box', WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical' as any,
-                  }}>
-                    {note.content?.substring(0, 150)}
+                  <div
+                    style={{
+                      fontSize: '0.78125rem',
+                      color: 'var(--on-surface-variant)',
+                      lineHeight: 1.48,
+                      overflow: 'hidden',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical' as const,
+                    }}
+                  >
+                    {note.content?.replace(/[#*`>]/g, '').substring(0, 140) || 'Empty note'}
                   </div>
                 </Link>
-              ))
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Right Rail: Deep Insights + Resurfacing */}
+        <aside style={{ gridColumn: 'span 5 / span 5', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', padding: '0 2px' }}>
+            <div>
+              <span className="label-xs" style={{ color: 'var(--secondary)', display: 'block', marginBottom: 2 }}>
+                AI Synthesis
+              </span>
+              <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '1.65rem', fontWeight: 400 }}>
+                Deep Insights
+              </h2>
+            </div>
+            {insights.length > 0 && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={generateDigest}
+                disabled={generating}
+                style={{ fontSize: '0.72rem', color: 'var(--secondary)' }}
+              >
+                <Sparkles size={12} /> {generating ? 'Synthesizing…' : 'Refresh'}
+              </button>
             )}
           </div>
-        </div>
 
-        {/* Deep Insights — right column */}
-        <div style={{ flex: 2, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-            <h3 style={{ fontFamily: 'var(--font-display)' }}>Deep Insights</h3>
+          <div
+            className="nv-bento-card"
+            style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
+          >
             {generating && (
-              <div style={{
-                display: 'flex', alignItems: 'center', gap: 8,
-                background: 'var(--surface-container)', padding: '4px 12px',
-                borderRadius: 'var(--radius-full)', fontSize: '0.6875rem',
-                color: 'var(--on-surface-dim)',
-              }}>
-                <div style={{
-                  width: 50, height: 2, borderRadius: 99,
-                  background: 'var(--surface-container-low)', overflow: 'hidden',
-                }}>
-                  <div className="dashboard-progress-bar" style={{
-                    height: '100%', width: '100%',
-                    background: 'linear-gradient(90deg, var(--primary), var(--primary-container))',
-                  }} />
-                </div>
-                Synthesizing...
+              <div style={{ height: 3, borderRadius: 99, background: 'var(--surface-container-low)', overflow: 'hidden' }}>
+                <div
+                  className="dashboard-progress-bar"
+                  style={{ height: '100%', width: '100%', background: 'linear-gradient(90deg, var(--secondary), var(--primary))' }}
+                />
               </div>
             )}
-          </div>
 
-          <div style={{
-            padding: 24, borderRadius: 'var(--radius-lg)',
-            background: 'var(--surface-container)',
-            border: '1px solid var(--outline-variant)',
-            display: 'flex', flexDirection: 'column', gap: 12,
-          }}>
             {insights.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '20px 0' }}>
-                <Sparkles style={{ margin: '0 auto 12px', color: 'var(--on-surface-dim)', opacity: 0.4 }} size={24} />
-                <p style={{ fontSize: '0.8125rem', color: 'var(--on-surface-dim)', marginBottom: 16 }}>
-                  No recent insights generated.
+              <div style={{ textAlign: 'center', padding: '22px 12px' }}>
+                <div
+                  style={{
+                    width: 42,
+                    height: 42,
+                    borderRadius: 12,
+                    background: 'var(--secondary-container)',
+                    color: 'var(--secondary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    margin: '0 auto 12px',
+                  }}
+                >
+                  <Sparkles size={19} />
+                </div>
+                <p style={{ fontSize: '0.84375rem', fontWeight: 600, color: 'var(--on-surface)', marginBottom: 4 }}>
+                  No insights synthesized yet
                 </p>
-                <button className="btn-secondary" onClick={generateDigest} disabled={generating}>
-                  {generating ? 'Processing...' : 'Synthesize Ideas'}
+                <p style={{ fontSize: '0.78125rem', color: 'var(--on-surface-dim)', marginBottom: 16 }}>
+                  Let your local LLM surface hidden themes and bridges across your notes.
+                </p>
+                <button type="button" className="btn-secondary" onClick={generateDigest} disabled={generating}>
+                  <Sparkles size={13} style={{ color: 'var(--secondary)' }} />
+                  {generating ? 'Processing…' : 'Synthesize Ideas'}
                 </button>
               </div>
             ) : (
@@ -461,40 +819,52 @@ export default function Dashboard() {
                   key={ins.id}
                   className="animate-fade-in"
                   style={{
-                    position: 'relative', padding: '14px 16px',
+                    position: 'relative',
+                    padding: '14px 16px',
                     background: 'var(--surface-container-low)',
                     borderRadius: 'var(--radius-md)',
-                    borderLeft: '2px solid var(--secondary)',
+                    borderLeft: '2.5px solid var(--secondary)',
                   }}
                 >
                   <button
+                    type="button"
+                    aria-label="Dismiss insight"
                     onClick={() => dismissInsight(ins.id)}
                     style={{
-                      position: 'absolute', top: 8, right: 8,
-                      background: 'transparent', border: 'none',
-                      color: 'var(--on-surface-dim)', cursor: 'pointer',
-                      padding: 4, borderRadius: 'var(--radius-sm)',
-                      transition: 'color 200ms',
+                      position: 'absolute',
+                      top: 8,
+                      right: 8,
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--on-surface-dim)',
+                      cursor: 'pointer',
+                      padding: 4,
+                      borderRadius: 'var(--radius-sm)',
                     }}
-                    onMouseEnter={e => (e.currentTarget.style.color = 'var(--on-surface)')}
-                    onMouseLeave={e => (e.currentTarget.style.color = 'var(--on-surface-dim)')}
                   >
-                    <X size={14} />
+                    <X size={13} />
                   </button>
                   <div className="label-xs" style={{ color: 'var(--secondary)', marginBottom: 6 }}>
                     {ins.insight_type.replace(/_/g, ' ')}
                   </div>
-                  <div style={{
-                    fontSize: '0.8125rem', lineHeight: 1.6,
-                    color: 'var(--on-surface-variant)', whiteSpace: 'pre-wrap',
-                  }}>
+                  <div
+                    style={{
+                      fontSize: '0.8125rem',
+                      lineHeight: 1.58,
+                      color: 'var(--on-surface-variant)',
+                      whiteSpace: 'pre-wrap',
+                      paddingRight: 18,
+                    }}
+                  >
                     {ins.content.replace(/(\*\*|##)/g, '')}
                   </div>
                 </div>
               ))
             )}
           </div>
-        </div>
+
+          <ResurfacingWidgets />
+        </aside>
       </div>
 
       {/* ═══ Weekly Digest Modal ═══ */}

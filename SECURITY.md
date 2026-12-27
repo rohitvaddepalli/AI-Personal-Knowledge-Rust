@@ -29,27 +29,27 @@ Second Brain is designed with **privacy-first, local-first** principles:
 - Ollama is bound to the internal Docker network only
 
 ### Authentication
-- **Single-user localhost mode** (default): No auth required; API binds to `127.0.0.1` only
-- **Multi-user mode** (opt-in): JWT access tokens (15 min) + refresh tokens (7 days) in `httpOnly` cookies
-- CSRF protection via double-submit cookie pattern
-- Passwords hashed with bcrypt
+- **Desktop mode (Tauri)**: Generates a random 256-bit per-launch session token and requires it via `X-API-Key` or `Authorization: Bearer` on protected routes.
+- **Standalone localhost mode** (default): Binds to `127.0.0.1` only. Set `SECOND_BRAIN_API_KEY` to enforce API key / Bearer authentication on protected routes.
+- **CORS**: Restricted to explicit localhost and Tauri origins (configurable via `SECOND_BRAIN_ALLOWED_ORIGINS`; wildcard `*` is ignored).
+- **Secret Handling**: Provider `api_key` values are redacted from `GET /api/system/settings` and `GET /api/system/status` responses (returning `has_api_key` only), and `runtime_settings.json` is written with `0600` permissions on Unix.
+- Multi-user JWT/cookie auth with CSRF protection is **not yet implemented** in the Rust backend.
 
 ### Input Sanitisation
-- All user content sanitised before injection into LLM prompts (prompt injection defence)
-- DOMPurify client-side for Markdown rendering
-- File uploads validated for type and size (default: 25 MB max)
-- SSRF protection on URL import (blocks private IP ranges, localhost, DNS rebinding)
+- Untrusted note/context content passed to LLM prompts is sanitized and wrapped in `<untrusted_note>` / `<untrusted_context>` delimiters with explicit system role separation where supported.
+- Markdown preview skips raw HTML by default (`skipHtml = true`).
+- **Known gaps (in progress)**: SSRF IP/DNS validation on `/api/import/url`, webhook token/HMAC verification, strict upload MIME/size enforcement, and XML escaping in `/api/garden/rss` are not yet implemented in the Rust backend.
 
 ### HTTP Security Headers
-- `Content-Security-Policy` restricting script/connect sources
+- `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`
 - `X-Frame-Options: DENY`
 - `X-Content-Type-Options: nosniff`
-- `Strict-Transport-Security` (when HTTPS is used)
+- `Referrer-Policy: no-referrer`
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains`
 
 ### Rate Limiting
-- AI endpoints: 30 requests/minute per IP
-- Ingestion endpoints: 20 requests/minute per IP
-- Auth endpoints: 20 requests/minute per IP
+- AI endpoints: 30 requests/minute per IP (`SECOND_BRAIN_RATE_LIMIT_AI_PER_MINUTE`)
+- Ingestion endpoints: 20 requests/minute per IP (`SECOND_BRAIN_RATE_LIMIT_INGEST_PER_MINUTE`)
 
 ## Configuration Checklist for Production Deployment
 

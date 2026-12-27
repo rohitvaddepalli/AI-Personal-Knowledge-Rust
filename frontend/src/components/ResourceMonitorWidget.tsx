@@ -83,10 +83,11 @@ export default function ResourceMonitorWidget() {
           padding: '10px 14px',
           borderRadius: expanded ? (expandUp ? '6px 6px 18px 18px' : '18px 18px 6px 6px') : 999,
           border: `1px solid ${warningTone}`,
-          background: 'rgba(10, 12, 18, 0.92)',
-          color: '#f7f8fb',
-          backdropFilter: 'blur(10px)',
-          boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
+          background: 'var(--glass-bg)',
+          color: 'var(--on-surface)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          boxShadow: 'var(--shadow-float)',
           fontSize: '0.7rem',
           fontFamily: 'var(--font-mono)',
           minWidth: expanded ? 340 : 260,
@@ -102,7 +103,7 @@ export default function ResourceMonitorWidget() {
             cursor: 'grab',
             fontSize: '1rem',
             lineHeight: 1,
-            color: 'rgba(255,255,255,0.4)',
+            color: 'var(--on-surface-dim)',
             userSelect: 'none',
             flexShrink: 0,
             paddingRight: 2,
@@ -141,8 +142,10 @@ export default function ResourceMonitorWidget() {
             width: 340,
             padding: 14,
             border: '1px solid var(--outline)',
-            background: 'rgba(15, 18, 26, 0.96)',
-            color: '#f7f8fb',
+            background: 'var(--glass-bg)',
+            backdropFilter: 'blur(16px)',
+            WebkitBackdropFilter: 'blur(16px)',
+            color: 'var(--on-surface)',
             display: 'grid',
             gap: 12,
           }}
@@ -177,7 +180,7 @@ function Metric({ label, value, history, tone }: { label: string; value: string;
   const stroke = tone === 'high' ? '#ff7272' : tone === 'warn' ? '#e9b44c' : '#4fd1a5';
   const points = history.map((entry, index) => `${index * 10},${40 - Math.min(40, entry / 2.5)}`).join(' ');
   return (
-    <div style={{ padding: 10, borderRadius: 12, background: 'rgba(255,255,255,0.04)' }}>
+    <div style={{ padding: 10, borderRadius: 12, background: 'var(--surface-container-low)', border: '1px solid var(--outline-variant)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: '0.68rem' }}>
         <span>{label}</span>
         <span style={{ color: stroke }}>{value}</span>

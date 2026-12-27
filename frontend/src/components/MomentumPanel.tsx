@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Flame, X } from 'lucide-react';
+import { Flame, X, Target } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 
 interface StreakData {
@@ -55,9 +55,9 @@ export default function MomentumPanel() {
   if (!streak) return null;
 
   const flameColor = streak.current_streak >= 7
-    ? '#ff6b35'
+    ? 'var(--primary)'
     : streak.current_streak >= 3
-    ? '#ff9500'
+    ? 'var(--tertiary)'
     : streak.daily_target_met
     ? 'var(--primary)'
     : 'var(--on-surface-dim)';
@@ -106,59 +106,56 @@ export default function MomentumPanel() {
       )}
 
       {/* ─── Streak Card ─── */}
-      <div style={{
-        borderRadius: 'var(--radius-xl)',
-        border: '1px solid var(--outline-variant)',
-        background: 'var(--surface-container)',
-        overflow: 'hidden',
-      }}>
+      <div className="nv-bento-card" style={{ overflow: 'hidden', height: '100%', display: 'flex', flexDirection: 'column' }}>
         {/* Header */}
         <div style={{
-          padding: '12px 16px',
+          padding: '13px 18px',
           borderBottom: '1px solid var(--outline-variant)',
           display: 'flex', alignItems: 'center', gap: 8,
         }}>
           <Flame size={15} style={{ color: flameColor }} />
-          <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '0.8125rem' }}>
+          <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.84375rem' }}>
             Daily Momentum
           </span>
           {streak.daily_target_met && (
             <span style={{
               marginLeft: 'auto', fontSize: '0.625rem', fontFamily: 'var(--font-mono)',
-              color: 'var(--secondary)', fontWeight: 700,
-              background: 'var(--secondary-container)', padding: '2px 6px',
+              color: 'var(--on-secondary-container)', fontWeight: 600,
+              background: 'var(--secondary-container)', padding: '2px 8px',
               borderRadius: 'var(--radius-full)',
             }}>
-              ✓ Goal met
+              Goal met
             </span>
           )}
         </div>
 
         {/* Body */}
-        <div style={{ padding: '16px', display: 'flex', gap: 12 }}>
+        <div style={{ padding: '18px', display: 'flex', gap: 14, alignItems: 'center', flex: 1 }}>
           {/* Flame count */}
           <div style={{
             display: 'flex', flexDirection: 'column', alignItems: 'center',
-            justifyContent: 'center', minWidth: 72,
+            justifyContent: 'center', minWidth: 80,
             background: streak.current_streak > 0 ? 'var(--primary-container)' : 'var(--surface-container-high)',
-            borderRadius: 'var(--radius-lg)', padding: '12px 8px',
+            border: '1px solid var(--outline-variant)',
+            borderRadius: 'var(--radius-lg)', padding: '14px 10px',
           }}>
-            <Flame size={24} style={{ color: flameColor, marginBottom: 4 }} />
+            <Flame size={22} style={{ color: flameColor, marginBottom: 4 }} />
             <span style={{
-              fontFamily: 'var(--font-display)', fontWeight: 800,
-              fontSize: '1.5rem', color: flameColor, lineHeight: 1,
+              fontFamily: 'var(--font-serif)', fontWeight: 400,
+              fontSize: '2.1rem', color: streak.current_streak > 0 ? 'var(--on-primary-container)' : 'var(--on-surface)', lineHeight: 1,
             }}>
               {streak.current_streak}
             </span>
-            <span style={{ fontSize: '0.5625rem', color: 'var(--on-surface-dim)', marginTop: 2 }}>
+            <span style={{ fontSize: '0.5625rem', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--on-surface-dim)', marginTop: 4 }}>
               day streak
             </span>
           </div>
 
           {/* Stats */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ fontSize: '0.6875rem', color: 'var(--on-surface-dim)', lineHeight: 1.4 }}>
-              🎯 {streak.target_label}
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: 'var(--on-surface-variant)', lineHeight: 1.4 }}>
+              <Target size={13} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{streak.target_label}</span>
             </div>
 
             {/* Progress dots for the week */}

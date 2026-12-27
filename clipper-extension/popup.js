@@ -149,8 +149,14 @@ async function saveSettings() {
 function showStatus(containerId, message, type) {
   const el = document.getElementById(containerId);
   if (!el) return;
-  el.innerHTML = `<div class="status ${type}">${message}</div>`;
-  if (type === 'success') setTimeout(() => { el.innerHTML = ''; }, 3000);
+  const safeType = type === 'success' ? 'success' : 'error';
+  const statusEl = document.createElement('div');
+  statusEl.className = `status ${safeType}`;
+  statusEl.textContent = message;
+  el.replaceChildren(statusEl);
+  if (safeType === 'success') {
+    setTimeout(() => { el.replaceChildren(); }, 3000);
+  }
 }
 
 function setLoading(btnId, loading) {

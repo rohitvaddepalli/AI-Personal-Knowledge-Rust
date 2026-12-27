@@ -14,7 +14,7 @@ serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
-tauri-plugin-shell = "2"
+uuid = { version = "1", features = ["v4"] }
 
 [profile.release]
 codegen-units = 1

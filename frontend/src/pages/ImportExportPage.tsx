@@ -208,67 +208,68 @@ const ImportExportPage: React.FC = () => {
       )}
 
       <style>{`
-        .import-export-page { max-width: 760px; margin: 0 auto; padding: 2rem 1.5rem; }
-        .ie-header h1 { font-size: 1.75rem; font-weight: 800; margin-bottom: .35rem; }
-        .ie-header p  { color: var(--text-secondary, #94a3b8); margin-bottom: 1.5rem; }
+        .import-export-page { max-width: 780px; margin: 0 auto; padding: 0.5rem 0; }
+        .ie-header h1 { font-family: var(--font-serif); font-size: 2.25rem; font-weight: 400; margin-bottom: .35rem; }
+        .ie-header p  { color: var(--on-surface-variant); margin-bottom: 1.5rem; }
         .ie-tabs      { display: flex; gap: .5rem; margin-bottom: 1.5rem; }
-        .ie-tab       { padding: .5rem 1.25rem; border-radius: 8px; border: 1px solid var(--border, #2a2a4a);
-                        background: var(--surface, #1a1a2e); color: var(--text-secondary, #94a3b8);
-                        font-size: .875rem; font-weight: 600; cursor: pointer; transition: all 150ms; }
-        .ie-tab.active { background: var(--primary, #6366f1); color: #fff; border-color: var(--primary, #6366f1); }
+        .ie-tab       { padding: .45rem 1.2rem; border-radius: var(--radius-full); border: 1px solid var(--outline-variant);
+                        background: var(--surface-container); color: var(--on-surface-variant);
+                        font-size: .8125rem; font-weight: 600; cursor: pointer; transition: all 150ms; }
+        .ie-tab.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
         .ie-panel     { display: flex; flex-direction: column; gap: 1.25rem; }
-        .ie-sub       { color: var(--text-secondary, #94a3b8); font-size: .875rem; }
+        .ie-sub       { color: var(--on-surface-variant); font-size: .875rem; }
 
         .ie-format-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem; }
         .format-card    { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem;
-                          padding: .875rem 1rem; border-radius: 10px; border: 1px solid var(--border, #2a2a4a);
-                          background: var(--surface, #1a1a2e); cursor: pointer; transition: border-color 150ms;
+                          padding: .95rem 1.1rem; border-radius: var(--radius-lg); border: 1px solid var(--outline-variant);
+                          background: var(--surface-container); cursor: pointer; transition: border-color 150ms, background 150ms;
                           text-align: left; }
-        .format-card:hover, .format-card.selected { border-color: var(--primary, #6366f1); }
-        .format-card.selected { background: rgba(99,102,241,.1); }
+        .format-card:hover, .format-card.selected { border-color: var(--primary); }
+        .format-card.selected { background: var(--primary-container); }
         .format-icon  { font-size: 1.25rem; }
-        .format-label { font-weight: 700; font-size: .9rem; color: var(--text, #e2e8f0); }
-        .format-hint  { font-size: .75rem; color: var(--text-secondary, #94a3b8); }
+        .format-label { font-weight: 600; font-size: .9rem; color: var(--on-surface); }
+        .format-hint  { font-size: .75rem; color: var(--on-surface-dim); }
 
-        .drop-zone    { border: 2px dashed var(--border, #2a2a4a); border-radius: 14px;
+        .drop-zone    { border: 2px dashed var(--outline); border-radius: var(--radius-xl);
                         padding: 3rem 2rem; text-align: center; cursor: pointer;
+                        background: var(--surface-container-lowest);
                         transition: border-color 200ms, background 200ms; }
-        .drop-zone:hover, .drop-zone.drag-over { border-color: var(--primary, #6366f1); background: rgba(99,102,241,.05); }
+        .drop-zone:hover, .drop-zone.drag-over { border-color: var(--primary); background: var(--primary-container); }
         .drop-zone.loading { cursor: default; pointer-events: none; }
         .drop-loading { display: flex; align-items: center; justify-content: center; gap: .75rem; font-size: .9375rem; }
         .drop-icon    { font-size: 2.5rem; margin-bottom: .5rem; }
-        .drop-text    { font-size: 1rem; font-weight: 600; color: var(--text, #e2e8f0); }
-        .drop-link    { color: var(--primary, #6366f1); }
-        .drop-sub     { font-size: .8125rem; color: var(--text-secondary, #94a3b8); margin-top: .25rem; }
+        .drop-text    { font-size: 1rem; font-weight: 600; color: var(--on-surface); }
+        .drop-link    { color: var(--primary); }
+        .drop-sub     { font-size: .8125rem; color: var(--on-surface-dim); margin-top: .25rem; }
 
-        .spinner      { width: 20px; height: 20px; border: 2px solid rgba(255,255,255,.2);
-                        border-top-color: var(--primary, #6366f1); border-radius: 50%;
+        .spinner      { width: 20px; height: 20px; border: 2px solid var(--primary-dim);
+                        border-top-color: var(--primary); border-radius: 50%;
                         animation: spin 600ms linear infinite; }
-        .spinner-sm   { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.2);
-                        border-top-color: #fff; border-radius: 50%; animation: spin 600ms linear infinite; }
+        .spinner-sm   { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--primary-dim);
+                        border-top-color: var(--on-primary); border-radius: 50%; animation: spin 600ms linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
 
         .import-result { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
         .result-stat   { padding: .35rem .875rem; border-radius: 999px; font-size: .8125rem; font-weight: 600; }
-        .result-stat.success { background: rgba(34,197,94,.1); color: #22c55e; border: 1px solid rgba(34,197,94,.2); }
-        .result-stat.warn    { background: rgba(234,179,8,.1);  color: #eab308; border: 1px solid rgba(234,179,8,.2);  }
-        .result-errors { font-size: .8125rem; color: var(--text-secondary, #94a3b8); }
+        .result-stat.success { background: var(--secondary-container); color: var(--on-secondary-container); border: 1px solid var(--secondary-dim); }
+        .result-stat.warn    { background: var(--tertiary-container); color: var(--tertiary); border: 1px solid var(--outline-variant); }
+        .result-errors { font-size: .8125rem; color: var(--on-surface-variant); }
         .result-errors ul { margin: .35rem 0 0 1rem; }
 
         .export-grid  { display: flex; flex-direction: column; gap: .75rem; }
         .export-card  { display: flex; align-items: center; justify-content: space-between;
-                        padding: 1rem 1.25rem; border-radius: 12px; border: 1px solid var(--border, #2a2a4a);
-                        background: var(--surface, #1a1a2e); transition: border-color 150ms; }
-        .export-card:hover { border-color: var(--primary, #6366f1); }
+                        padding: 1rem 1.25rem; border-radius: var(--radius-lg); border: 1px solid var(--outline-variant);
+                        background: var(--surface-container); transition: border-color 150ms; box-shadow: var(--shadow-ambient); }
+        .export-card:hover { border-color: var(--primary); }
         .export-card-left { display: flex; align-items: center; gap: .875rem; }
         .export-icon  { font-size: 1.375rem; }
-        .export-label { font-weight: 700; font-size: .9375rem; color: var(--text, #e2e8f0); }
-        .export-desc  { font-size: .8125rem; color: var(--text-secondary, #94a3b8); margin-top: .15rem; }
-        .btn-export   { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--border, #2a2a4a);
-                        background: var(--surface-hi, #1e1e3a); color: var(--primary, #6366f1);
+        .export-label { font-weight: 600; font-size: .9375rem; color: var(--on-surface); }
+        .export-desc  { font-size: .8125rem; color: var(--on-surface-dim); margin-top: .15rem; }
+        .btn-export   { width: 38px; height: 38px; border-radius: var(--radius-md); border: 1px solid var(--outline);
+                        background: var(--surface-container-high); color: var(--primary);
                         font-size: 1rem; font-weight: 700; cursor: pointer; display: flex;
-                        align-items: center; justify-content: center; transition: background 150ms; }
-        .btn-export:hover { background: var(--primary, #6366f1); color: #fff; }
+                        align-items: center; justify-content: center; transition: background 150ms, color 150ms; }
+        .btn-export:hover { background: var(--primary); color: var(--on-primary); }
         .btn-export:disabled { opacity: .5; cursor: not-allowed; }
       `}</style>
     </div>

@@ -439,7 +439,7 @@ export default function NoteDetail() {
               onClick={() => setShowAIPanel(!showAIPanel)}
               style={{
                 background: showAIPanel
-                  ? 'linear-gradient(135deg, var(--primary), var(--primary-container))'
+                  ? 'linear-gradient(135deg, var(--primary), var(--primary-strong))'
                   : 'var(--surface-container-high)',
                 color: showAIPanel ? 'var(--on-primary)' : 'var(--primary)',
               }}
@@ -490,14 +490,14 @@ export default function NoteDetail() {
             style={{
               width: '100%', border: 'none', outline: 'none',
               background: 'transparent', color: 'var(--on-surface)',
-              fontFamily: 'var(--font-display)', fontSize: '2rem',
-              fontWeight: 700, letterSpacing: '-0.03em', marginBottom: 16,
+              fontFamily: 'var(--font-serif)', fontSize: '2.5rem',
+              fontWeight: 400, letterSpacing: '-0.02em', marginBottom: 16,
             }}
           />
         ) : (
           <h1 style={{
-            fontFamily: 'var(--font-display)', fontSize: '2rem',
-            fontWeight: 700, letterSpacing: '-0.03em', marginBottom: 16,
+            fontFamily: 'var(--font-serif)', fontSize: '2.5rem',
+            fontWeight: 400, letterSpacing: '-0.02em', marginBottom: 16,
           }}>
             {note.title}
           </h1>

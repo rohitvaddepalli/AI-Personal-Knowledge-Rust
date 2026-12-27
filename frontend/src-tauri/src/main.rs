@@ -6,26 +6,34 @@ use second_brain_core::{config::AppConfig, serve, state::AppState};
 use serde::Serialize;
 use tauri::{
     menu::{Menu, PredefinedMenuItem, Submenu},
-    AppHandle, Manager, Runtime,
+    AppHandle, Manager, Runtime, State,
 };
+use uuid::Uuid;
 
 const API_HOST: &str = "127.0.0.1";
 const API_PORT: u16 = 31415;
+
+struct DesktopAuthToken(String);
 
 #[derive(Serialize)]
 #[allow(non_snake_case)]
 struct DesktopRuntime {
     apiBaseUrl: String,
     appDataDir: String,
+    apiToken: String,
 }
 
 #[tauri::command]
-fn get_desktop_runtime(app: AppHandle) -> Result<DesktopRuntime, String> {
+fn get_desktop_runtime(
+    app: AppHandle,
+    token: State<'_, DesktopAuthToken>,
+) -> Result<DesktopRuntime, String> {
     let app_data_dir = ensure_app_data_dir(&app).map_err(|err| err.to_string())?;
 
     Ok(DesktopRuntime {
         apiBaseUrl: format!("http://{API_HOST}:{API_PORT}"),
         appDataDir: app_data_dir.to_string_lossy().to_string(),
+        apiToken: token.0.clone(),
     })
 }
 
@@ -74,16 +82,20 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Menu::with_items(app, &[&file_menu, &edit_menu, &view_menu])
 }
 
-fn start_embedded_backend<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
+fn start_embedded_backend<R: Runtime>(
+    app: &AppHandle<R>,
+    api_token: String,
+) -> Result<(), Box<dyn std::error::Error>> {
     let app_data_dir = ensure_app_data_dir(app)?;
     let ollama_url = std::env::var("SECOND_BRAIN_OLLAMA_BASE_URL")
         .unwrap_or_else(|_| "http://127.0.0.1:11434".to_string());
 
-    let config = AppConfig::with_data_dir(
+    let config = AppConfig::with_data_dir_and_key(
         app_data_dir,
         API_HOST.to_string(),
         API_PORT,
         ollama_url,
+        Some(api_token),
     );
     let state = AppState::new_with_mode(config, false)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -98,16 +110,23 @@ fn start_embedded_backend<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn 
     Ok(())
 }
 
+fn generate_session_token() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
 fn main() {
+    let session_token = generate_session_token();
+    let backend_token = session_token.clone();
+
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
+        .manage(DesktopAuthToken(session_token))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![get_desktop_runtime])
-        .setup(|app| {
+        .setup(move |app| {
             let menu = build_menu(&app.handle())?;
             app.set_menu(menu)?;
-            start_embedded_backend(&app.handle())
+            start_embedded_backend(&app.handle(), backend_token.clone())
                 .map_err(|e| tauri::Error::AssetNotFound(e.to_string()))?;
             Ok(())
         })

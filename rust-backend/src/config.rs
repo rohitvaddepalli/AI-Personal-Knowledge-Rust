@@ -9,6 +9,7 @@ pub struct AppConfig {
     pub db_path: PathBuf,
     pub attachments_dir: PathBuf,
     pub ollama_base_url: String,
+    pub api_key: Option<String>,
 }
 
 impl AppConfig {
@@ -32,7 +33,12 @@ impl AppConfig {
         let ollama_base_url = std::env::var("SECOND_BRAIN_OLLAMA_BASE_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:11434".into());
 
-        Self::with_data_dir(data_dir, api_host, api_port, ollama_base_url)
+        let api_key = std::env::var("SECOND_BRAIN_API_KEY")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        Self::with_data_dir_and_key(data_dir, api_host, api_port, ollama_base_url, api_key)
     }
 
     pub fn with_data_dir(
@@ -40,6 +46,16 @@ impl AppConfig {
         api_host: String,
         api_port: u16,
         ollama_base_url: String,
+    ) -> Self {
+        Self::with_data_dir_and_key(data_dir, api_host, api_port, ollama_base_url, None)
+    }
+
+    pub fn with_data_dir_and_key(
+        data_dir: PathBuf,
+        api_host: String,
+        api_port: u16,
+        ollama_base_url: String,
+        api_key: Option<String>,
     ) -> Self {
         let db_path = data_dir.join("brain.db");
         let attachments_dir = data_dir.join("attachments");
@@ -50,6 +66,7 @@ impl AppConfig {
             db_path,
             attachments_dir,
             ollama_base_url,
+            api_key,
         }
     }
 
@@ -72,6 +89,8 @@ pub struct ProviderConfig {
     pub base_url: Option<String>,
     #[serde(default)]
     pub api_key: Option<String>,
+    #[serde(skip_deserializing)]
+    pub has_api_key: bool,
     #[serde(default)]
     pub models: Option<Vec<String>>,
 }
@@ -109,15 +128,16 @@ fn default_fallback_chain() -> Vec<String> {
 }
 fn default_providers() -> HashMap<String, ProviderConfig> {
     let mut map = HashMap::new();
-    map.insert(
-        "ollama".into(),
-        ProviderConfig {
-            enabled: true,
-            base_url: Some("http://127.0.0.1:11434".into()),
-            api_key: None,
-            models: Some(vec!["qwen2.5:0.5b".into(), "nomic-embed-text".into()]),
-        },
-    );
+        map.insert(
+            "ollama".into(),
+            ProviderConfig {
+                enabled: true,
+                base_url: Some("http://127.0.0.1:11434".into()),
+                api_key: None,
+                has_api_key: false,
+                models: Some(vec!["qwen2.5:0.5b".into(), "nomic-embed-text".into()]),
+            },
+        );
     map.insert("openai".into(), ProviderConfig::default());
     map.insert("anthropic".into(), ProviderConfig::default());
     map.insert("google".into(), ProviderConfig::default());
@@ -179,8 +199,30 @@ impl RuntimeSettings {
         Self::default_with_ollama(&config.ollama_base_url)
     }
 
+    pub fn redacted(&self) -> Self {
+        let mut copy = self.clone();
+        for cfg in copy.llm.providers.values_mut() {
+            cfg.has_api_key = cfg
+                .api_key
+                .as_deref()
+                .map(|k| !k.trim().is_empty())
+                .unwrap_or(false);
+            cfg.api_key = None;
+        }
+        copy
+    }
+
     pub fn save(&self, config: &AppConfig) -> std::io::Result<()> {
+        let path = config.runtime_settings_path();
         let json = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        fs::write(config.runtime_settings_path(), json)
+        fs::write(&path, json)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&path)?.permissions();
+            perms.set_mode(0o600);
+            fs::set_permissions(&path, perms)?;
+        }
+        Ok(())
     }
 }

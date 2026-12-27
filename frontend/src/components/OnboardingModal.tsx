@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, BookOpen, Brush, Code2, GraduationCap, ArrowRight, CheckCircle } from 'lucide-react';
+import { Sparkles, BookOpen, Brush, Code2, GraduationCap, ArrowRight, CheckCircle, PenTool, Link2, Brain, RefreshCw } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 
 interface Goal {
@@ -38,7 +38,7 @@ const GOALS: Goal[] = [
     label: 'Developer',
     desc: 'Build a personal engineering wiki. Track bug fixes, architecture decisions, and snippets.',
     icon: <Code2 size={24} />,
-    color: 'hsl(270 60% 60%)',
+    color: 'var(--on-surface)',
   },
 ];
 
@@ -49,22 +49,31 @@ interface OnboardingModalProps {
 export default function OnboardingModal({ onDone }: OnboardingModalProps) {
   const [step, setStep] = useState<'goal' | 'seeding' | 'done'>('goal');
   const [selectedGoal, setSelectedGoal] = useState<string | null>(null);
+  const [seededOk, setSeededOk] = useState(true);
   const navigate = useNavigate();
+
+  const handleSkip = () => {
+    localStorage.setItem('onboardingDone', '1');
+    onDone();
+  };
 
   const handleStart = async () => {
     if (!selectedGoal) return;
     setStep('seeding');
 
+    let ok = false;
     try {
-      await fetch(apiUrl('/api/inbox/seed'), {
+      const res = await fetch(apiUrl('/api/inbox/seed'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ goal: selectedGoal }),
       });
+      ok = res.ok;
     } catch (e) {
       console.error('Seed failed (non-critical):', e);
     }
 
+    setSeededOk(ok);
     localStorage.setItem('onboardingDone', '1');
     localStorage.setItem('userGoal', selectedGoal);
     setStep('done');
@@ -72,7 +81,7 @@ export default function OnboardingModal({ onDone }: OnboardingModalProps) {
 
   const handleFinish = () => {
     onDone();
-    navigate('/ask');
+    navigate('/');
   };
 
   return (
@@ -82,23 +91,24 @@ export default function OnboardingModal({ onDone }: OnboardingModalProps) {
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       padding: 24,
     }}>
-      <div className="animate-slide-up" style={{
+      <div className="animate-slide-up nv-bento-card" style={{
         width: '100%', maxWidth: 560,
-        background: 'var(--surface-container)',
         borderRadius: 'var(--radius-2xl)',
         border: '1px solid var(--outline)',
         overflow: 'hidden',
-        boxShadow: '0 32px 80px rgba(0,0,0,0.5)',
+        boxShadow: 'var(--shadow-float)',
       }}>
         {/* Header glow */}
         <div style={{
-          padding: '28px 32px 20px',
-          background: 'linear-gradient(135deg, var(--primary-container) 0%, var(--surface-container) 100%)',
+          padding: '30px 32px 22px',
+          background: 'linear-gradient(135deg, var(--primary-container) 0%, var(--surface-container) 78%)',
           borderBottom: '1px solid var(--outline-variant)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-            <Sparkles size={24} style={{ color: 'var(--primary)' }} />
-            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.5rem' }}>
+            <div className="nv-sidebar-brand-icon" style={{ width: 32, height: 32 }}>
+              <Sparkles size={15} style={{ color: 'var(--on-primary)' }} />
+            </div>
+            <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', fontWeight: 400 }}>
               Welcome to Second Brain
             </h1>
           </div>
@@ -155,7 +165,10 @@ export default function OnboardingModal({ onDone }: OnboardingModalProps) {
                 ))}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <button type="button" className="btn-ghost" onClick={handleSkip}>
+                  Skip for now
+                </button>
                 <button
                   className="btn"
                   onClick={handleStart}
@@ -187,25 +200,28 @@ export default function OnboardingModal({ onDone }: OnboardingModalProps) {
               <CheckCircle size={48} style={{ color: 'var(--secondary)', margin: '0 auto 16px', display: 'block' }} />
               <h2 style={{ fontFamily: 'var(--font-display)', marginBottom: 8 }}>You're all set!</h2>
               <p style={{ fontSize: '0.875rem', color: 'var(--on-surface-variant)', marginBottom: 24, lineHeight: 1.6 }}>
-                We've added a few starter notes to your knowledge base to help you explore features.
-                Try asking your Second Brain a question to see it in action!
+                {seededOk
+                  ? "We've added a few starter notes to your knowledge base to help you explore features. Try asking your Second Brain a question!"
+                  : 'Your workspace preferences are saved. Start the local backend server anytime to sync starter notes and enable AI features.'}
               </p>
 
               <div style={{
                 display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 24,
               }}>
                 {[
-                  { icon: '📝', label: 'Capture Notes', hint: 'Use the Import button or New Note' },
-                  { icon: '🔗', label: 'Connect Ideas', hint: 'Use [[wikilinks]] in your notes' },
-                  { icon: '🧠', label: 'Ask Your Brain', hint: 'Ctrl+K → Ask or click Ask Brain' },
-                  { icon: '🔁', label: 'Review Daily', hint: 'Spaced repetition in Review' },
-                ].map((item) => (
+                  { icon: PenTool, label: 'Capture Notes', hint: 'Use Import or Quick Capture' },
+                  { icon: Link2, label: 'Connect Ideas', hint: 'Use [[wikilinks]] in your notes' },
+                  { icon: Brain, label: 'Ask Your Brain', hint: 'Ctrl+K → Ask or open Ask Brain' },
+                  { icon: RefreshCw, label: 'Review Daily', hint: 'Spaced repetition in Review' },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
                   <div key={item.label} style={{
                     padding: '12px 14px', borderRadius: 'var(--radius-md)',
                     background: 'var(--surface-container-lowest)',
                     border: '1px solid var(--outline-variant)', textAlign: 'left',
                   }}>
-                    <div style={{ fontSize: '1.25rem', marginBottom: 4 }}>{item.icon}</div>
+                    <Icon size={16} style={{ color: 'var(--primary)', marginBottom: 8 }} />
                     <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.8125rem', color: 'var(--on-surface)', marginBottom: 2 }}>
                       {item.label}
                     </div>
@@ -213,7 +229,8 @@ export default function OnboardingModal({ onDone }: OnboardingModalProps) {
                       {item.hint}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <button className="btn" onClick={handleFinish} style={{ gap: 8 }}>

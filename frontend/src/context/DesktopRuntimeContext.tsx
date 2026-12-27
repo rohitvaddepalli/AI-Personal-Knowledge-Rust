@@ -4,7 +4,8 @@ import { apiUrl, isDesktopRuntime, resolveDesktopRuntime, setApiBaseUrl } from '
 export interface ProviderConfig {
   enabled: boolean;
   base_url?: string;
-  api_key?: string;
+  api_key?: string | null;
+  has_api_key?: boolean;
   models?: string[];
 }
 

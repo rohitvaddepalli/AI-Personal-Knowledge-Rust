@@ -334,21 +334,18 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 400,
-        background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)',
+        background: 'rgba(10, 9, 8, 0.62)', backdropFilter: 'blur(10px)',
         display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-        paddingTop: '12vh',
+        paddingTop: '12vh', paddingLeft: 16, paddingRight: 16,
       }}
       onClick={onClose}
     >
       <div
-        className="animate-slide-up"
+        className="animate-slide-up glass-panel"
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: '100%', maxWidth: 560, maxHeight: '70vh',
-          background: 'var(--surface-container)',
+          width: '100%', maxWidth: 580, maxHeight: '70vh',
           borderRadius: 'var(--radius-xl)',
-          border: '1px solid var(--outline)',
-          boxShadow: '0 32px 80px rgba(0,0,0,0.5)',
           overflow: 'hidden',
           display: 'flex', flexDirection: 'column',
         }}

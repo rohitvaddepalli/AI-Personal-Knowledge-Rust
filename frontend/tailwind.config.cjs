@@ -6,12 +6,13 @@ module.exports = {
       fontFamily: {
         display: ['Instrument Serif', 'Georgia', 'serif'],
         sans: ['Public Sans', 'system-ui', 'sans-serif'],
-        mono: ['Geist Mono', 'SF Mono', 'monospace'],
+        mono: ['JetBrains Mono', 'SF Mono', 'ui-monospace', 'monospace'],
       },
       colors: {
         // Surface hierarchy
         'bg-base': 'var(--surface)',
         surface: 'var(--surface-container)',
+        'surface-lowest': 'var(--surface-container-lowest)',
         'surface-low': 'var(--surface-container-low)',
         'surface-high': 'var(--surface-container-high)',
         'surface-highest': 'var(--surface-container-highest)',
@@ -22,13 +23,14 @@ module.exports = {
         'text-muted': 'var(--on-surface-variant)',
         'text-dim': 'var(--on-surface-dim)',
 
-        // Accent
+        // Primary Accent (Ember / Terracotta)
         accent: 'var(--primary)',
+        'accent-strong': 'var(--primary-strong)',
         'accent-container': 'var(--primary-container)',
         'accent-dim': 'var(--primary-dim)',
         'accent-amber': 'var(--tertiary)',
 
-        // Secondary (AI/Teal)
+        // Secondary (Verdigris / Jade — AI & Connections)
         teal: 'var(--secondary)',
         'teal-container': 'var(--secondary-container)',
         'teal-dim': 'var(--secondary-dim)',
@@ -47,6 +49,7 @@ module.exports = {
       boxShadow: {
         ambient: 'var(--shadow-ambient)',
         float: 'var(--shadow-float)',
+        glow: 'var(--shadow-glow)',
       },
       transitionTimingFunction: {
         'ease-out-custom': 'cubic-bezier(0.16, 1, 0.3, 1)',

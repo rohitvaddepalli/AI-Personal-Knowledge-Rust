@@ -169,7 +169,7 @@ async fn build_status_payload(state: &AppState) -> Value {
         "databaseMode": "local",
         "databaseBackend": "sqlite-rust",
         "bootDurationMs": state.boot_duration_ms,
-        "runtime": runtime,
+        "runtime": runtime.redacted(),
         "metrics": metrics,
         "providerHealth": provider_health
     })
@@ -184,7 +184,7 @@ async fn system_metrics(State(state): State<AppState>) -> Json<Value> {
 }
 
 async fn get_settings(State(state): State<AppState>) -> Json<RuntimeSettings> {
-    Json(state.runtime.read().await.clone())
+    Json(state.runtime.read().await.redacted())
 }
 
 #[derive(Deserialize)]
@@ -239,7 +239,27 @@ async fn update_settings(
             rt.auth_mode = v;
         }
         if let Some(llm_val) = patch.llm {
-            if let Ok(parsed) = serde_json::from_value(llm_val) {
+            if let Ok(mut parsed) = serde_json::from_value::<crate::config::LlmSettings>(llm_val) {
+                for (provider, incoming) in parsed.providers.iter_mut() {
+                    match incoming.api_key.as_deref() {
+                        // Omitted key in PATCH preserves the previously stored secret.
+                        None => {
+                            if let Some(existing) = rt.llm.providers.get(provider) {
+                                incoming.api_key = existing.api_key.clone();
+                            }
+                        }
+                        // Explicit empty string clears the stored secret.
+                        Some("") => {
+                            incoming.api_key = None;
+                        }
+                        Some(_) => {}
+                    }
+                    incoming.has_api_key = incoming
+                        .api_key
+                        .as_deref()
+                        .map(|k| !k.trim().is_empty())
+                        .unwrap_or(false);
+                }
                 rt.llm = parsed;
             }
         }

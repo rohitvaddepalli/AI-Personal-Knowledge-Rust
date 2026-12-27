@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Pin, Trash2, CheckSquare, X, Link2, FileText, Plus, AlertCircle } from 'lucide-react';
+import { Search, Pin, Trash2, CheckSquare, X, Link2, FileText, Plus, AlertCircle, ArrowUpRight, Sparkles } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 import FileUploadModal from '../components/FileUploadModal';
 
@@ -28,29 +28,26 @@ function ConfirmDialog({
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 200,
-        background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)',
+        background: 'rgba(10,9,8,0.62)', backdropFilter: 'blur(8px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
       onClick={onCancel}
     >
       <div
-        className="animate-slide-up"
+        className="animate-slide-up nv-bento-card"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--surface-container)', borderRadius: 'var(--radius-xl)',
-          padding: 28, maxWidth: 400, width: '90%',
-          border: '1px solid var(--outline)',
-        }}
+        style={{ padding: 28, maxWidth: 400, width: '90%', border: '1px solid var(--outline)' }}
       >
         <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
           <AlertCircle size={20} style={{ color: 'var(--error)', flexShrink: 0, marginTop: 2 }} />
           <p style={{ fontSize: '0.875rem', lineHeight: 1.6, color: 'var(--on-surface)' }}>{message}</p>
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="btn-ghost" onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
           <button
+            type="button"
             className="btn"
-            style={{ background: 'var(--error)', color: '#fff' }}
+            style={{ background: 'var(--error)', color: '#fff', boxShadow: 'none' }}
             onClick={onConfirm}
           >
             {confirmLabel}
@@ -65,14 +62,12 @@ function Toast({ message, type = 'error' }: { message: string; type?: 'error' | 
   const color = type === 'error' ? 'var(--error)' : type === 'success' ? 'var(--secondary)' : 'var(--primary)';
   return (
     <div
-      className="animate-fade-in"
+      className="animate-fade-in glass-panel"
       style={{
         position: 'fixed', bottom: 24, right: 24, zIndex: 300,
-        padding: '12px 18px', borderRadius: 'var(--radius-lg)',
-        background: 'var(--surface-container-high)',
-        border: `1px solid ${color}`,
+        padding: '11px 16px',
+        borderLeft: `3px solid ${color}`,
         color: 'var(--on-surface)', fontSize: '0.8125rem',
-        boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
         display: 'flex', alignItems: 'center', gap: 8, maxWidth: 360,
       }}
     >
@@ -97,8 +92,7 @@ function timeAgo(dateStr: string) {
   if (mins < 60) return `${mins}m ago`;
   const hours = Math.floor(mins / 60);
   if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
 export default function NoteList() {
@@ -323,21 +317,27 @@ export default function NoteList() {
       )}
       {toast && <Toast message={toast.msg} type={toast.type} />}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, height: '100%', overflowY: 'auto' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 22, maxWidth: 1280, width: '100%', margin: '0 auto' }}>
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
           <div>
-            <h1 style={{ fontFamily: 'var(--font-display)', marginBottom: 4 }}>Notes</h1>
-            <p style={{ fontSize: '0.8125rem', color: 'var(--on-surface-dim)' }}>
-              {sortedNotes.length > 0 ? `${sortedNotes.length} note${sortedNotes.length !== 1 ? 's' : ''}` : 'Your knowledge vault'}
+            <span className="label-xs" style={{ color: 'var(--primary)', display: 'block', marginBottom: 4 }}>
+              Knowledge Vault
+            </span>
+            <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.4rem', fontWeight: 400, lineHeight: 1.05, marginBottom: 4 }}>
+              Notes
+            </h1>
+            <p className="mono" style={{ fontSize: '0.72rem', color: 'var(--on-surface-dim)' }}>
+              {sortedNotes.length > 0 ? `${sortedNotes.length} note${sortedNotes.length !== 1 ? 's' : ''} indexed` : 'Empty vault'}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-secondary" onClick={() => setBulkMode(!bulkMode)}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn-secondary" disabled={sortedNotes.length === 0} onClick={() => setBulkMode(!bulkMode)}>
               <CheckSquare size={14} />
               {bulkMode ? 'Done' : 'Select'}
             </button>
-            <button className="btn" onClick={() => setShowCaptureModal(true)}>
-              <Plus size={14} /> Capture
+            <button type="button" className="btn-secondary" onClick={() => setShowCaptureModal(true)}>
+              <Plus size={14} /> Capture URL
             </button>
             <Link to="/notes/new" className="btn" style={{ textDecoration: 'none' }}>
               <FileText size={14} /> New Note
@@ -345,55 +345,76 @@ export default function NoteList() {
           </div>
         </div>
 
+        {/* Bulk toolbar */}
         {bulkMode && selectedNotes.size > 0 && (
-          <div style={{
-            display: 'flex', gap: 8, alignItems: 'center',
-            padding: '10px 14px', borderRadius: 'var(--radius-md)',
-            background: 'var(--surface-container)',
-          }}>
-            <span style={{ color: 'var(--on-surface-dim)', fontSize: '0.8125rem' }}>
+          <div
+            className="nv-bento-card"
+            style={{
+              display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap',
+              padding: '10px 16px',
+              background: 'var(--primary-container)',
+              borderColor: 'var(--primary-dim)',
+            }}
+          >
+            <span className="mono" style={{ color: 'var(--on-primary-container)', fontSize: '0.75rem', fontWeight: 600, marginRight: 6 }}>
               {selectedNotes.size} selected
             </span>
-            <button className="btn-ghost" onClick={selectAll} style={{ fontSize: '0.75rem' }}>All</button>
-            <button className="btn-ghost" onClick={deselectAll} style={{ fontSize: '0.75rem' }}>Clear</button>
-            <button className="btn-ghost" onClick={() => bulkPin(true)} style={{ fontSize: '0.75rem' }}>
+            <button type="button" className="btn-ghost" onClick={selectAll} style={{ fontSize: '0.75rem' }}>All</button>
+            <button type="button" className="btn-ghost" onClick={deselectAll} style={{ fontSize: '0.75rem' }}>Clear</button>
+            <button type="button" className="btn-ghost" onClick={() => bulkPin(true)} style={{ fontSize: '0.75rem' }}>
               <Pin size={12} /> Pin
             </button>
-            <button className="btn-ghost" onClick={() => bulkPin(false)} style={{ fontSize: '0.75rem' }}>Unpin</button>
+            <button type="button" className="btn-ghost" onClick={() => bulkPin(false)} style={{ fontSize: '0.75rem' }}>Unpin</button>
             <button
+              type="button"
               className="btn-ghost"
               onClick={() => setConfirmBulkDelete(true)}
-              style={{ fontSize: '0.75rem', color: 'var(--error)' }}
+              style={{ fontSize: '0.75rem', color: 'var(--error)', marginLeft: 'auto' }}
             >
               <Trash2 size={12} /> Trash
             </button>
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 8,
-            background: 'var(--surface-container-lowest)',
-            borderRadius: 'var(--radius-full)', padding: '8px 14px', flex: 2,
-          }}>
+        {/* Search & filter bar */}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10,
+              background: 'var(--surface-container-lowest)',
+              border: '1px solid var(--outline-variant)',
+              borderRadius: 'var(--radius-full)', padding: '9px 16px',
+              flex: '1 1 280px',
+            }}
+          >
             <Search size={16} style={{ color: 'var(--on-surface-dim)', flexShrink: 0 }} />
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search semantic + keywords..."
+              placeholder="Search semantic meaning + keywords…"
               style={{
                 background: 'transparent', border: 'none', outline: 'none',
-                color: 'var(--on-surface)', fontSize: '0.8125rem',
+                color: 'var(--on-surface)', fontSize: '0.84375rem',
                 fontFamily: 'var(--font-body)', width: '100%',
               }}
             />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchQuery('')}
+                style={{ background: 'transparent', border: 'none', color: 'var(--on-surface-dim)', cursor: 'pointer', padding: 2 }}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
           <select
             className="input"
             value={selectedCol}
             onChange={(e) => setSelectedCol(e.target.value)}
-            style={{ width: 180, fontSize: '0.75rem', padding: '8px 12px', borderRadius: 'var(--radius-full)' }}
+            style={{ width: 200, fontSize: '0.78125rem', padding: '9px 14px', borderRadius: 'var(--radius-full)' }}
           >
             <option value="">All Collections</option>
             {collections.map((c) => <option key={c.id} value={c.id.toString()}>{c.name}</option>)}
@@ -401,15 +422,18 @@ export default function NoteList() {
         </div>
 
         {(collectionsError || notesError) && (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10,
-            padding: '10px 14px', borderRadius: 'var(--radius-md)',
-            background: 'var(--error-container)', fontSize: '0.8125rem',
-            color: 'var(--on-surface)',
-          }}>
-            <AlertCircle size={14} style={{ color: 'var(--error)', flexShrink: 0 }} />
+          <div
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10,
+              padding: '12px 16px', borderRadius: 'var(--radius-lg)',
+              background: 'var(--error-container)', border: '1px solid var(--error)',
+              fontSize: '0.8125rem', color: 'var(--on-surface)',
+            }}
+          >
+            <AlertCircle size={15} style={{ color: 'var(--error)', flexShrink: 0 }} />
             <span>{notesError ?? collectionsError}</span>
             <button
+              type="button"
               className="btn-ghost"
               onClick={() => { fetchNotes(debouncedQuery); fetchCollections(); }}
               style={{ marginLeft: 'auto', fontSize: '0.75rem' }}
@@ -419,143 +443,160 @@ export default function NoteList() {
           </div>
         )}
 
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-          gap: 12,
-        }}>
+        {/* Notes Grid */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+            gap: 14,
+          }}
+        >
           {sortedNotes.length === 0 ? (
-            <div style={{
-              gridColumn: '1 / -1', padding: 48, textAlign: 'center',
-              color: 'var(--on-surface-dim)', fontSize: '0.875rem',
-            }}>
-              {searchQuery ? 'No notes match your search.' : 'No notes yet. Create your first thought.'}
+            <div
+              className="nv-bento-card"
+              style={{
+                gridColumn: '1 / -1', padding: '56px 24px', textAlign: 'center',
+                color: 'var(--on-surface-dim)', fontSize: '0.875rem',
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
+              }}
+            >
+              <Sparkles size={22} style={{ color: 'var(--primary)', opacity: 0.7 }} />
+              <div style={{ color: 'var(--on-surface)', fontWeight: 600 }}>
+                {searchQuery ? 'No matching notes found' : 'No notes yet'}
+              </div>
+              <p style={{ maxWidth: 340, fontSize: '0.8125rem' }}>
+                {searchQuery ? 'Try broadening your keywords or checking another collection.' : 'Start building your second brain with your first captured thought.'}
+              </p>
+              {!searchQuery && (
+                <Link to="/notes/new" className="btn" style={{ marginTop: 6, textDecoration: 'none' }}>
+                  <FileText size={13} /> Create First Note
+                </Link>
+              )}
             </div>
           ) : (
             sortedNotes.map((note) => (
-              <div
+              <article
                 key={note.id}
-                className="animate-fade-in"
+                className="animate-fade-in nv-bento-card"
                 style={{
-                  position: 'relative', padding: '16px 18px',
+                  position: 'relative',
+                  padding: '16px 18px',
                   borderRadius: 'var(--radius-lg)',
-                  background: 'var(--surface-container)',
-                  border: '1px solid var(--outline-variant)',
-                  transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  borderColor: note.is_pinned ? 'var(--tertiary)' : 'var(--outline-variant)',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'var(--surface-container-high)';
+                  e.currentTarget.style.borderColor = note.is_pinned ? 'var(--tertiary)' : 'var(--primary)';
                   e.currentTarget.style.transform = 'translateY(-2px)';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'var(--surface-container)';
+                  e.currentTarget.style.borderColor = note.is_pinned ? 'var(--tertiary)' : 'var(--outline-variant)';
                   e.currentTarget.style.transform = 'translateY(0)';
                 }}
               >
-                {bulkMode && (
-                  <input
-                    type="checkbox"
-                    checked={selectedNotes.has(note.id)}
-                    onChange={() => toggleNoteSelection(note.id)}
-                    style={{
-                      position: 'absolute', top: 14, left: 14,
-                      width: 16, height: 16, cursor: 'pointer', zIndex: 10,
-                      accentColor: 'var(--primary)',
-                    }}
-                  />
-                )}
-
-                <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 4 }}>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); togglePin(note.id, note.is_pinned); }}
-                    style={{
-                      background: 'transparent', border: 'none',
-                      color: note.is_pinned ? 'var(--tertiary)' : 'var(--on-surface-dim)',
-                      cursor: 'pointer', padding: 4,
-                      opacity: note.is_pinned ? 1 : 0.4,
-                      transition: 'opacity 200ms',
-                    }}
-                    title={note.is_pinned ? 'Unpin' : 'Pin'}
-                  >
-                    <Pin size={13} />
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setConfirmDeleteNote(note.id); }}
-                    style={{
-                      background: 'transparent', border: 'none',
-                      color: 'var(--error)', cursor: 'pointer', padding: 4,
-                      opacity: 0.4, transition: 'opacity 200ms',
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
-                    onMouseLeave={(e) => (e.currentTarget.style.opacity = '0.4')}
-                    title="Move to trash"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                {/* Top metadata & action row (no overlap with title!) */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {bulkMode && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${note.title}`}
+                      checked={selectedNotes.has(note.id)}
+                      onChange={() => toggleNoteSelection(note.id)}
+                      style={{ width: 15, height: 15, cursor: 'pointer', accentColor: 'var(--primary)' }}
+                    />
+                  )}
+                  <span className="mono" style={{ fontSize: '0.625rem', color: 'var(--on-surface-dim)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    {note.is_pinned && <Pin size={10} style={{ color: 'var(--tertiary)' }} />}
+                    {note.created_at ? timeAgo(note.created_at) : 'Note'}
+                  </span>
+                  <div style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); togglePin(note.id, note.is_pinned); }}
+                      aria-label={note.is_pinned ? 'Unpin note' : 'Pin note'}
+                      title={note.is_pinned ? 'Unpin' : 'Pin'}
+                      style={{
+                        background: 'transparent', border: 'none',
+                        color: note.is_pinned ? 'var(--tertiary)' : 'var(--on-surface-dim)',
+                        cursor: 'pointer', padding: 4, borderRadius: 5,
+                        opacity: note.is_pinned ? 1 : 0.65,
+                      }}
+                    >
+                      <Pin size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setConfirmDeleteNote(note.id); }}
+                      aria-label="Move note to trash"
+                      title="Move to trash"
+                      style={{
+                        background: 'transparent', border: 'none',
+                        color: 'var(--error)', cursor: 'pointer', padding: 4, borderRadius: 5,
+                        opacity: 0.65,
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
 
-                <Link to={`/notes/${note.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                  <div style={{
-                    fontSize: '0.625rem', color: 'var(--on-surface-dim)',
-                    fontFamily: 'var(--font-mono)', marginBottom: 6,
-                    paddingLeft: bulkMode ? 24 : 0,
-                  }}>
-                    {note.created_at ? timeAgo(note.created_at) : 'Unknown date'}
-                  </div>
+                {/* Body Link */}
+                <Link to={`/notes/${note.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
                   <h3 style={{
-                    fontFamily: 'var(--font-display)', fontSize: '0.9375rem',
-                    fontWeight: 600, marginBottom: 6,
-                    paddingRight: 40, paddingLeft: bulkMode ? 24 : 0,
-                    color: 'var(--on-surface)',
+                    fontSize: '0.96875rem', fontWeight: 600, color: 'var(--on-surface)',
+                    lineHeight: 1.3, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8,
                   }}>
-                    {note.is_pinned && <Pin size={11} style={{ marginRight: 4, color: 'var(--tertiary)', display: 'inline' }} />}
-                    {note.title || 'Untitled'}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{note.title || 'Untitled'}</span>
+                    <ArrowUpRight size={14} style={{ color: 'var(--on-surface-dim)', flexShrink: 0, marginTop: 2, opacity: 0.6 }} />
                   </h3>
                   <p style={{
                     fontSize: '0.8125rem', color: 'var(--on-surface-variant)',
-                    lineHeight: 1.5, marginBottom: 10,
-                    overflow: 'hidden', display: '-webkit-box',
-                    WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
+                    lineHeight: 1.52, overflow: 'hidden', display: '-webkit-box',
+                    WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as const,
+                    flex: 1,
                   }}>
-                    {note.content ? (note.content.length > 120 ? `${note.content.substring(0, 120)}...` : note.content) : ''}
+                    {note.content ? note.content.replace(/[#*`>]/g, '').substring(0, 150) : 'Empty note'}
                   </p>
                   {note.tags && note.tags.length > 0 && (
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 }}>
                       {note.tags.slice(0, 3).map((tag) => (
-                        <span key={tag} className="tag" style={{ fontSize: '0.5625rem', padding: '1px 6px' }}>
-                          {tag}
+                        <span key={tag} className="tag" style={{ fontSize: '0.625rem', padding: '1px 7px' }}>
+                          #{tag}
                         </span>
                       ))}
                     </div>
                   )}
                 </Link>
-              </div>
+              </article>
             ))
           )}
         </div>
       </div>
 
+      {/* Capture Modal */}
       {showCaptureModal && (
         <div
           style={{
             position: 'fixed', inset: 0, zIndex: 100,
-            background: 'rgba(12, 14, 20, 0.8)', backdropFilter: 'blur(8px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(10, 9, 8, 0.65)', backdropFilter: 'blur(10px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
           }}
           onClick={() => setShowCaptureModal(false)}
         >
           <div
-            className="animate-slide-up"
+            className="animate-slide-up nv-bento-card"
             onClick={(e) => e.stopPropagation()}
             style={{
               width: '100%', maxWidth: 540,
-              background: 'var(--surface-container)',
               borderRadius: 'var(--radius-xl)', padding: 28, position: 'relative',
               border: '1px solid var(--outline)',
             }}
           >
             <button
+              type="button"
+              aria-label="Close modal"
               onClick={() => setShowCaptureModal(false)}
               style={{
                 position: 'absolute', top: 16, right: 16,
@@ -566,28 +607,22 @@ export default function NoteList() {
               <X size={18} />
             </button>
 
-            <h2 style={{ fontFamily: 'var(--font-display)', marginBottom: 16 }}>Capture Knowledge</h2>
+            <span className="label-xs" style={{ color: 'var(--primary)', display: 'block', marginBottom: 4 }}>
+              Web Clipper
+            </span>
+            <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '1.85rem', fontWeight: 400, marginBottom: 16 }}>
+              Capture Knowledge
+            </h2>
 
-            <div style={{ display: 'flex', gap: 4, marginBottom: 20, borderBottom: '1px solid var(--outline-variant)', paddingBottom: 8 }}>
-              <button
-                onClick={() => setCaptureTab('url')}
-                style={{
-                  background: captureTab === 'url' ? 'var(--primary-dim)' : 'transparent',
-                  border: 'none', borderRadius: 'var(--radius-sm)',
-                  color: captureTab === 'url' ? 'var(--primary)' : 'var(--on-surface-dim)',
-                  fontFamily: 'var(--font-display)', fontWeight: 600,
-                  fontSize: '0.8125rem', cursor: 'pointer', padding: '4px 12px',
-                }}
-              >
-                URL
-              </button>
-
+            <div style={{ display: 'flex', gap: 6, marginBottom: 20, borderBottom: '1px solid var(--outline-variant)', paddingBottom: 10 }}>
               {[
+                { key: 'url', label: 'Article URL' },
                 { key: 'youtube', label: 'YouTube' },
                 { key: 'upload', label: 'File Upload' },
               ].map((tab) => (
                 <button
                   key={tab.key}
+                  type="button"
                   onClick={() => {
                     if (tab.key === 'upload') {
                       setShowCaptureModal(false);
@@ -597,13 +632,11 @@ export default function NoteList() {
                     }
                   }}
                   style={{
-                    background: captureTab === tab.key ? 'var(--primary-dim)' : 'transparent',
-                    border: 'none', borderRadius: 'var(--radius-sm)',
-                    color: captureTab === tab.key ? 'var(--primary)' : 'var(--on-surface-dim)',
-                    fontFamily: 'var(--font-display)', fontWeight: 600,
-                    fontSize: '0.8125rem', cursor: 'pointer', padding: '4px 12px',
-                    display: 'flex', alignItems: 'center', gap: 5,
-                    position: 'relative',
+                    background: captureTab === tab.key ? 'var(--primary-container)' : 'transparent',
+                    border: 'none', borderRadius: 'var(--radius-full)',
+                    color: captureTab === tab.key ? 'var(--on-primary-container)' : 'var(--on-surface-variant)',
+                    fontWeight: captureTab === tab.key ? 600 : 500,
+                    fontSize: '0.78125rem', cursor: 'pointer', padding: '5px 14px',
                   }}
                 >
                   {tab.label}
@@ -613,11 +646,14 @@ export default function NoteList() {
 
             {(captureTab === 'url' || captureTab === 'youtube') && (
               <div>
-                <span className="label-sm" style={{ marginBottom: 8, display: 'block' }}>{captureTab === 'youtube' ? 'YouTube Link' : 'Source Link'}</span>
+                <span className="label-sm" style={{ marginBottom: 8, display: 'block' }}>
+                  {captureTab === 'youtube' ? 'YouTube Link' : 'Source Link'}
+                </span>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <div style={{
                     display: 'flex', alignItems: 'center', gap: 8, flex: 1,
                     background: 'var(--surface-container-lowest)',
+                    border: '1px solid var(--outline-variant)',
                     borderRadius: 'var(--radius-md)', padding: '10px 14px',
                   }}>
                     <Link2 size={16} style={{ color: 'var(--on-surface-dim)', flexShrink: 0 }} />
@@ -625,24 +661,25 @@ export default function NoteList() {
                       value={importUrlStr}
                       onChange={(e) => setImportUrlStr(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') handleImport(); }}
-                      placeholder={captureTab === 'youtube' ? "https://youtube.com/watch?v=..." : "https://example.com/article-to-save"}
+                      placeholder={captureTab === 'youtube' ? 'https://youtube.com/watch?v=...' : 'https://example.com/article-to-save'}
                       style={{
                         background: 'transparent', border: 'none', outline: 'none',
-                        color: 'var(--on-surface)', fontSize: '0.8125rem',
+                        color: 'var(--on-surface)', fontSize: '0.84375rem',
                         fontFamily: 'var(--font-body)', width: '100%',
                       }}
                     />
                   </div>
-                  <button className="btn" onClick={handleImport} disabled={importing || !importUrlStr.trim()} style={{ padding: '10px 16px' }}>
-                    {importing ? 'Fetching...' : 'Fetch & Import'}
+                  <button type="button" className="btn" onClick={handleImport} disabled={importing || !importUrlStr.trim()} style={{ padding: '10px 16px' }}>
+                    {importing ? 'Fetching…' : 'Import'}
                   </button>
                 </div>
 
                 <div style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--outline-variant)',
+                  flexWrap: 'wrap', gap: 12,
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <div
                       role="switch"
                       aria-checked={aiSummarize}
@@ -657,7 +694,7 @@ export default function NoteList() {
                     >
                       <div style={{
                         width: 16, height: 16, borderRadius: '50%',
-                        background: 'white', marginLeft: aiSummarize ? 14 : 0,
+                        background: 'white', marginLeft: aiSummarize ? 16 : 0,
                         transition: 'margin 200ms',
                       }} />
                     </div>
@@ -666,8 +703,8 @@ export default function NoteList() {
                     </span>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button className="btn-ghost" onClick={() => setShowCaptureModal(false)}>Cancel</button>
-                    <button className="btn" onClick={handleImport} disabled={importing || !importUrlStr.trim()}>
+                    <button type="button" className="btn-ghost" onClick={() => setShowCaptureModal(false)}>Cancel</button>
+                    <button type="button" className="btn" onClick={handleImport} disabled={importing || !importUrlStr.trim()}>
                       Save to Inbox
                     </button>
                   </div>

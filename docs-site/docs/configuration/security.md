@@ -4,24 +4,20 @@ Second Brain is designed with a privacy-first, local-by-default security model.
 
 ## Authentication Modes
 
-### `localhost` mode (default)
-No authentication required. The API only accepts connections from `127.0.0.1`. Safe for single-user desktop use.
+### Desktop mode (Tauri)
+Automatically generates a 256-bit random per-launch token passed from the Tauri shell to the embedded backend and required via `X-API-Key` or `Authorization: Bearer`.
 
-### `multi_user` mode
-JWT-based cookie authentication. Required when exposing to a network.
+### Standalone mode
+The API binds to `127.0.0.1` by default. Set `SECOND_BRAIN_API_KEY` to enforce API key / Bearer token authentication on protected routes.
 
-```dotenv
-SECOND_BRAIN_AUTH_MODE=multi_user
-SECOND_BRAIN_AUTH_SECRET_KEY=<openssl rand -hex 32>
-```
+> **Note:** Multi-user JWT cookie auth and CSRF enforcement are not yet implemented in the Rust backend. Do not expose the backend directly to untrusted networks without placing it behind an authenticated reverse proxy with HTTPS.
 
 ## Production Checklist
 
-- [ ] Change `SECOND_BRAIN_AUTH_SECRET_KEY` from default
-- [ ] Set `SECOND_BRAIN_AUTH_MODE=multi_user` if network-exposed
+- [ ] Set a strong `SECOND_BRAIN_API_KEY`
+- [ ] Configure `SECOND_BRAIN_ALLOWED_ORIGINS` only for trusted origins
 - [ ] Enable HTTPS via nginx or a reverse proxy
-- [ ] Set `SECOND_BRAIN_ALLOW_REMOTE_CLIENTS=true` only if needed
-- [ ] Review rate limit settings
+- [ ] Review rate limit env vars (`SECOND_BRAIN_RATE_LIMIT_AI_PER_MINUTE`, `SECOND_BRAIN_RATE_LIMIT_INGEST_PER_MINUTE`)
 - [ ] Configure firewall rules
 
 ## Security Headers
@@ -32,16 +28,13 @@ The backend automatically adds these headers to all responses:
 |--------|-------|
 | `X-Frame-Options` | `DENY` |
 | `X-Content-Type-Options` | `nosniff` |
-| `Strict-Transport-Security` | `max-age=31536000` |
-| `Content-Security-Policy` | Restricts to `self` |
+| `Referrer-Policy` | `no-referrer` |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` |
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'` |
 
-## SSRF Protection
+## Known Gaps
 
-The URL import feature (`/api/import`) includes robust SSRF protection:
-- Blocks private IP ranges (10.x, 192.168.x, 172.16-31.x)
-- Blocks loopback and link-local addresses
-- Validates DNS resolution before connection
-- Follows up to 3 redirects with re-validation
+The Rust backend does not yet enforce SSRF IP/DNS validation on `/api/import/url`, webhook token/HMAC signature verification, or strict server-side upload type/size limits. Do not import untrusted URLs or expose webhook endpoints publicly until those protections are added.
 
 ## Reporting Vulnerabilities
 

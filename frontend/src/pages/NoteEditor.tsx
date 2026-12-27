@@ -185,7 +185,7 @@ export default function NoteEditor() {
       <div style={{ flex: 1, display: 'flex', minHeight: 0, gap: 0, position: 'relative' }}>
         <div
           ref={contentAreaRef}
-          style={{ flex: 1, overflowY: 'auto', maxWidth: showRelated ? 'calc(100% - 220px)' : 720, position: 'relative' }}
+          style={{ flex: 1, overflowY: 'auto', maxWidth: showRelated ? 'calc(100% - 220px)' : 820, position: 'relative' }}
           onMouseUp={handleMouseUp}
         >
           <input
@@ -196,8 +196,8 @@ export default function NoteEditor() {
             style={{
               width: '100%', border: 'none', outline: 'none',
               background: 'transparent', color: 'var(--on-surface)',
-              fontFamily: 'var(--font-display)', fontSize: '2rem',
-              fontWeight: 700, letterSpacing: '-0.03em',
+              fontFamily: 'var(--font-serif)', fontSize: '2.6rem',
+              fontWeight: 400, letterSpacing: '-0.02em',
               marginBottom: 20,
             }}
           />

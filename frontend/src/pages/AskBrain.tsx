@@ -420,7 +420,7 @@ export default function AskBrain() {
   const selectedModeInfo = MODES.find((m) => m.id === retrievalMode)!;
 
   return (
-    <div style={{ display: 'flex', height: '100%', overflow: 'hidden', padding: '24px 28px' }}>
+      <div className="nv-ask-layout">
 
       {/* Dialogs */}
       {confirmDelete && (
@@ -440,10 +440,9 @@ export default function AskBrain() {
       {toast && <Toast message={toast.msg} type={toast.type} />}
 
       {/* ═══ Sessions Sidebar ═══ */}
-      <div style={{
-        width: 200, minWidth: 200, display: 'flex', flexDirection: 'column',
-        background: 'var(--surface-container-lowest)', borderRadius: 'var(--radius-lg)',
-        padding: 12, marginRight: 20, overflow: 'hidden',
+      <div className="nv-bento-card nv-ask-sidebar" style={{
+        background: 'var(--surface-container-lowest)',
+        padding: 12,
       }}>
         <button
           className="btn"
@@ -510,13 +509,21 @@ export default function AskBrain() {
 
         {/* Header */}
         <div style={{
-          display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16,
-          paddingBottom: 12, borderBottom: '1px solid var(--outline-variant)',
+          display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14,
+          paddingBottom: 14, borderBottom: '1px solid var(--outline-variant)',
+          flexWrap: 'wrap',
         }}>
-          <h2 style={{ fontFamily: 'var(--font-display)', flex: 1 }}>Ask Brain</h2>
+          <div style={{ flex: 1, minWidth: 160 }}>
+            <span className="label-xs" style={{ color: 'var(--secondary)', display: 'block', marginBottom: 2 }}>
+              Local RAG Intelligence
+            </span>
+            <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', fontWeight: 400, lineHeight: 1 }}>
+              Ask Brain
+            </h1>
+          </div>
 
           {/* Retrieval mode selector */}
-          <div style={{ display: 'flex', gap: 4 }}>
+          <div style={{ display: 'flex', gap: 4, background: 'var(--surface-container)', padding: 4, borderRadius: 'var(--radius-full)', border: '1px solid var(--outline-variant)' }}>
             {MODES.map((m) => (
               <button
                 key={m.id}
@@ -524,11 +531,11 @@ export default function AskBrain() {
                 onClick={() => setRetrievalMode(m.id as any)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 5,
-                  padding: '5px 10px', borderRadius: 'var(--radius-full)',
-                  border: 'none', cursor: 'pointer', fontSize: '0.6875rem',
-                  fontFamily: 'var(--font-display)', fontWeight: 500,
+                  padding: '5px 11px', borderRadius: 'var(--radius-full)',
+                  border: 'none', cursor: 'pointer', fontSize: '0.72rem',
+                  fontFamily: 'var(--font-display)', fontWeight: retrievalMode === m.id ? 600 : 500,
                   transition: 'all 180ms',
-                  background: retrievalMode === m.id ? 'var(--primary)' : 'var(--surface-container)',
+                  background: retrievalMode === m.id ? 'var(--primary)' : 'transparent',
                   color: retrievalMode === m.id ? 'var(--on-primary)' : 'var(--on-surface-variant)',
                 }}
               >
@@ -542,7 +549,7 @@ export default function AskBrain() {
             className="input"
             value={activeModel}
             onChange={(e) => { setActiveModel(e.target.value); localStorage.setItem('activeModel', e.target.value); }}
-            style={{ width: 160, fontSize: '0.75rem', padding: '6px 10px', borderRadius: 'var(--radius-full)' }}
+            style={{ width: 170, fontSize: '0.75rem', padding: '7px 12px', borderRadius: 'var(--radius-full)' }}
           >
             {availableModels.length === 0 && <option value={activeModel}>{activeModel}</option>}
             {availableModels.map((m) => <option key={m} value={m}>{m}</option>)}
@@ -572,17 +579,59 @@ export default function AskBrain() {
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, minHeight: 0, paddingRight: 8 }}>
           {history.length === 0 && (
             <div style={{
-              flex: 1, display: 'flex', flexDirection: 'column',
-              justifyContent: 'center', alignItems: 'center',
+              marginTop: 'auto', marginBottom: 'auto',
+              display: 'flex', flexDirection: 'column',
+              alignItems: 'center',
               color: 'var(--on-surface-dim)', textAlign: 'center',
+              padding: '20px 16px',
             }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', marginBottom: 8 }}>Ask your Second Brain</h2>
-              <p style={{ maxWidth: 400, fontSize: '0.875rem' }}>
-                Ask questions about your notes. Your AI companion synthesizes answers from your own knowledge.
+              <div
+                style={{
+                  width: 48, height: 48, borderRadius: 14,
+                  background: 'var(--secondary-container)',
+                  color: 'var(--secondary)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  marginBottom: 16, border: '1px solid var(--secondary-dim)',
+                }}
+              >
+                <Sparkles size={22} />
+              </div>
+              <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.25rem', fontWeight: 400, marginBottom: 8, color: 'var(--on-surface)' }}>
+                Converse with your <em style={{ fontStyle: 'italic', color: 'var(--primary)' }}>vault.</em>
+              </h2>
+              <p style={{ maxWidth: 440, fontSize: '0.875rem', color: 'var(--on-surface-variant)', marginBottom: 22 }}>
+                Every answer is grounded in your notes via hybrid FTS5 + vector search. Type <strong style={{ color: 'var(--primary)' }}>@</strong> to scope to a specific note.
               </p>
-              <p style={{ fontSize: '0.8125rem', marginTop: 12, color: 'var(--primary)' }}>
-                Type <strong>@</strong> to reference a specific note.
-              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, maxWidth: 520, width: '100%' }}>
+                {[
+                  'Summarize the key themes across my recent notes',
+                  'What open questions or unfinished ideas do I have?',
+                  'Find surprising connections between two topics',
+                  'Turn my latest captures into an action plan',
+                ].map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    onClick={() => { setQuestion(prompt); textareaRef.current?.focus(); }}
+                    className="nv-bento-card"
+                    style={{
+                      padding: '12px 14px', textAlign: 'left', cursor: 'pointer',
+                      fontSize: '0.78125rem', color: 'var(--on-surface-variant)',
+                      lineHeight: 1.4, borderRadius: 'var(--radius-lg)',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--secondary)';
+                      e.currentTarget.style.color = 'var(--on-surface)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--outline-variant)';
+                      e.currentTarget.style.color = 'var(--on-surface-variant)';
+                    }}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -597,7 +646,7 @@ export default function AskBrain() {
               {msg.type === 'ai' && (
                 <div style={{
                   width: 28, height: 28, borderRadius: 'var(--radius-md)', flexShrink: 0,
-                  background: 'linear-gradient(135deg, var(--primary-container), var(--primary))',
+                  background: 'linear-gradient(135deg, var(--primary), var(--primary-strong))',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                   <Sparkles size={13} style={{ color: 'var(--on-primary)' }} />
@@ -703,7 +752,7 @@ export default function AskBrain() {
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <div style={{
                 width: 28, height: 28, borderRadius: 'var(--radius-md)', flexShrink: 0,
-                background: 'linear-gradient(135deg, var(--primary-container), var(--primary))',
+                background: 'linear-gradient(135deg, var(--primary), var(--primary-strong))',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
                 <Sparkles size={13} style={{ color: 'var(--on-primary)' }} />
@@ -762,7 +811,9 @@ export default function AskBrain() {
           <div style={{
             display: 'flex', alignItems: 'flex-end', gap: 12,
             background: 'var(--surface-container-lowest)',
-            borderRadius: 'var(--radius-lg)', padding: '12px 16px',
+            border: '1px solid var(--outline)',
+            boxShadow: 'var(--shadow-ambient)',
+            borderRadius: 'var(--radius-xl)', padding: '12px 14px 12px 18px',
           }}>
             <textarea
               ref={textareaRef}
@@ -787,9 +838,11 @@ export default function AskBrain() {
             />
             <button
               className="btn"
+              aria-label="Send message"
+              title="Send message"
               onClick={handleAsk}
               disabled={loading || !question.trim()}
-              style={{ width: 36, height: 36, padding: 0, borderRadius: 'var(--radius-full)' }}
+              style={{ width: 36, height: 36, padding: 0, borderRadius: 'var(--radius-full)', flexShrink: 0 }}
             >
               <Send size={16} />
             </button>
@@ -808,11 +861,10 @@ export default function AskBrain() {
 
       {/* ═══ Grounding Sources Panel (Right) ═══ */}
       {latestSources.length > 0 && (
-        <div style={{
-          width: 280, minWidth: 280, marginLeft: 20,
+        <div className="nv-bento-card nv-ask-sources" style={{
           background: 'var(--surface-container-lowest)',
-          borderRadius: 'var(--radius-lg)', padding: 16,
-          overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12,
+          padding: 16,
+          gap: 12,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

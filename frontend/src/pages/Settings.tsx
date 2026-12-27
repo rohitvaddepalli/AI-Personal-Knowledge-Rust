@@ -169,7 +169,20 @@ export default function Settings() {
                   <input className="input" value={draft.llm.providers[provider]?.base_url || ''} onChange={(e) => patchProvider(provider, { base_url: e.target.value })} placeholder={provider === 'ollama' ? 'http://localhost:11434' : ''} />
                 </Field>
                 <Field label="API Key">
-                  <input className="input" value={draft.llm.providers[provider]?.api_key || ''} onChange={(e) => patchProvider(provider, { api_key: e.target.value })} placeholder={provider === 'ollama' ? 'Not required' : 'Paste key'} />
+                  <input
+                    className="input"
+                    type="password"
+                    autoComplete="off"
+                    value={draft.llm.providers[provider]?.api_key ?? ''}
+                    onChange={(e) => patchProvider(provider, { api_key: e.target.value })}
+                    placeholder={
+                      provider === 'ollama'
+                        ? 'Not required'
+                        : draft.llm.providers[provider]?.has_api_key
+                          ? 'Configured (leave blank to keep)'
+                          : 'Paste key'
+                    }
+                  />
                 </Field>
               </div>
             </div>
@@ -177,15 +190,14 @@ export default function Settings() {
         </div>
       </Section>
 
-      <Section icon={<Shield size={18} />} title="Auth & Security" description="Switch between localhost mode and multi-user cookie auth.">
+      <Section icon={<Shield size={18} />} title="Auth & Security" description="Authentication and API protection settings for the Rust backend.">
         <Field label="Auth Mode">
           <select className="input" value={draft.auth_mode} onChange={(e) => patchDraft({ auth_mode: e.target.value })}>
             <option value="localhost">Single-user localhost</option>
-            <option value="multi_user">Optional multi-user</option>
           </select>
         </Field>
         <div style={{ fontSize: '0.82rem', color: 'var(--on-surface-dim)' }}>
-          Multi-user mode enables JWT access/refresh cookies and CSRF enforcement for mutating routes.
+          The desktop app protects its embedded API with a random per-launch token automatically. For standalone deployments, set <code>SECOND_BRAIN_API_KEY</code> to require <code>X-API-Key</code> or <code>Authorization: Bearer</code> headers on protected routes. Multi-user JWT/CSRF auth is not yet implemented in the Rust backend.
         </div>
       </Section>
 

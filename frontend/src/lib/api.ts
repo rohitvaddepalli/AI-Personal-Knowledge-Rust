@@ -1,4 +1,5 @@
 let apiBaseUrl = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:8000';
+let apiToken: string | null = (import.meta as any).env?.VITE_API_KEY || null;
 
 export function isDesktopRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -10,6 +11,14 @@ export function getApiBaseUrl(): string {
 
 export function setApiBaseUrl(url: string): void {
   apiBaseUrl = url.replace(/\/+$/, '');
+}
+
+export function getApiToken(): string | null {
+  return apiToken;
+}
+
+export function setApiToken(token: string | null): void {
+  apiToken = token && token.trim() ? token.trim() : null;
 }
 
 export function apiUrl(path: string): string {
@@ -25,7 +34,10 @@ export async function resolveDesktopRuntime(): Promise<{ apiBaseUrl: string; isD
   if (desktop) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      const info = await invoke<{ apiBaseUrl: string; appDataDir: string }>('get_desktop_runtime');
+      const info = await invoke<{ apiBaseUrl: string; appDataDir: string; apiToken?: string }>('get_desktop_runtime');
+      if (info?.apiToken) {
+        setApiToken(info.apiToken);
+      }
       if (info?.apiBaseUrl) {
         setApiBaseUrl(info.apiBaseUrl);
         return { apiBaseUrl: getApiBaseUrl(), isDesktop: true };
@@ -44,14 +56,29 @@ export function installApiFetchShim(): void {
   if (typeof window === 'undefined') return;
   const originalFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    let rewrittenInput = input;
+    let isApiRequest = false;
     if (typeof input === 'string') {
       if (input.startsWith('/api')) {
-        input = apiUrl(input);
+        rewrittenInput = apiUrl(input);
+        isApiRequest = true;
       } else if (input.startsWith('http://localhost:8000/api')) {
-        input = apiUrl(input.replace('http://localhost:8000', ''));
+        rewrittenInput = apiUrl(input.replace('http://localhost:8000', ''));
+        isApiRequest = true;
+      } else if (input.startsWith(`${apiBaseUrl}/api`)) {
+        isApiRequest = true;
       }
     }
-    return originalFetch(input, init);
+
+    if (isApiRequest && apiToken) {
+      const headers = new Headers(init?.headers);
+      if (!headers.has('x-api-key') && !headers.has('authorization')) {
+        headers.set('x-api-key', apiToken);
+      }
+      return originalFetch(rewrittenInput, { ...init, headers });
+    }
+
+    return originalFetch(rewrittenInput, init);
   };
 }
 
