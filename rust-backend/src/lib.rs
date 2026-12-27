@@ -37,11 +37,14 @@ const DEFAULT_ALLOWED_ORIGINS: &[&str] = &[
     "https://tauri.localhost",
 ];
 
+type RateLimitKey = (IpAddr, &'static str);
+type RateLimitBuckets = Arc<Mutex<HashMap<RateLimitKey, VecDeque<Instant>>>>;
+
 #[derive(Clone)]
 struct RateLimitConfig {
     ai_per_minute: usize,
     ingest_per_minute: usize,
-    buckets: Arc<Mutex<HashMap<(IpAddr, &'static str), VecDeque<Instant>>>>,
+    buckets: RateLimitBuckets,
 }
 
 impl RateLimitConfig {
