@@ -42,6 +42,12 @@ jobs:
         working-directory: frontend
         run: npm ci --ignore-scripts
 
-      - name: Build desktop bundle
+      - name: Build desktop bundle (Windows)
+        if: startsWith(matrix.os, 'windows')
         working-directory: frontend
-        run: npm run tauri:build -- --target ${{ matrix.target }}
+        run: npm run tauri:build -- --target ${{ matrix.target }} --bundles msi,nsis
+
+      - name: Build desktop bundle (Linux)
+        if: startsWith(matrix.os, 'ubuntu')
+        working-directory: frontend
+        run: npm run tauri:build -- --target ${{ matrix.target }} --bundles deb,appimage
