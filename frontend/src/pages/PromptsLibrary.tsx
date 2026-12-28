@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2, Copy, Play, Star, StarOff, Search, X } from 'lucide-react';
 import { apiUrl } from '../lib/api';
+import { getActiveModel } from '../lib/models';
 
 interface Prompt {
   id: string;
@@ -187,7 +188,7 @@ function RunModal({
   const [result, setResult] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const model = localStorage.getItem('activeModel') || 'qwen2.5:0.5b';
+  const model = getActiveModel();
   const filled = prompt.content.replace(/\{\{text\}\}/g, input);
 
   const runPrompt = async () => {

@@ -1,4 +1,4 @@
-use crate::config::RuntimeSettings;
+use crate::config::{RuntimeSettings, DEFAULT_EMBEDDING_MODEL};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -28,8 +28,15 @@ pub async fn generate_embedding(
 ) -> Option<Vec<f32>> {
     let base = runtime.ollama_base_url.trim_end_matches('/');
     let url = format!("{base}/api/embeddings");
+    let embed_model = runtime
+        .llm
+        .feature_routing
+        .get("embeddings")
+        .map(|r| r.model.as_str())
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or(DEFAULT_EMBEDDING_MODEL);
     let body = serde_json::json!({
-        "model": "nomic-embed-text",
+        "model": embed_model,
         "prompt": text.chars().take(2000).collect::<String>(),
     });
 
@@ -168,7 +175,7 @@ pub async fn generate_text_with_system(
     // Default / fallback: Ollama local inference
     let base = runtime.ollama_base_url.trim_end_matches('/');
     let url = format!("{base}/api/generate");
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "model": model,
         "system": system_prompt,
         "prompt": prompt,
@@ -178,6 +185,11 @@ pub async fn generate_text_with_system(
             "num_ctx": runtime.ai_context_window,
         }
     });
+    // Qwen 3/3.5 models default to thinking mode; disable it for direct responses
+    // so short num_predict budgets don't return an empty `response` field.
+    if model.to_ascii_lowercase().starts_with("qwen3") {
+        body["think"] = serde_json::json!(false);
+    }
 
     match client
         .post(&url)

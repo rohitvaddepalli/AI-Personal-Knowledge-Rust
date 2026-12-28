@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, BookOpen, Brush, Code2, GraduationCap, ArrowRight, CheckCircle, PenTool, Link2, Brain, RefreshCw } from 'lucide-react';
+import { Sparkles, BookOpen, Brush, Code2, GraduationCap, ArrowRight, CheckCircle, PenTool, Link2, Brain, RefreshCw, Compass } from 'lucide-react';
 import { apiUrl } from '../lib/api';
+import { DEFAULT_EMBEDDING_MODEL, DEFAULT_LLM_MODEL } from '../lib/models';
 
 interface Goal {
   id: string;
@@ -43,7 +44,7 @@ const GOALS: Goal[] = [
 ];
 
 interface OnboardingModalProps {
-  onDone: () => void;
+  onDone: (startTour?: boolean) => void;
 }
 
 export default function OnboardingModal({ onDone }: OnboardingModalProps) {
@@ -54,7 +55,7 @@ export default function OnboardingModal({ onDone }: OnboardingModalProps) {
 
   const handleSkip = () => {
     localStorage.setItem('onboardingDone', '1');
-    onDone();
+    onDone(false);
   };
 
   const handleStart = async () => {
@@ -79,8 +80,8 @@ export default function OnboardingModal({ onDone }: OnboardingModalProps) {
     setStep('done');
   };
 
-  const handleFinish = () => {
-    onDone();
+  const handleFinish = (startTour = false) => {
+    onDone(startTour);
     navigate('/');
   };
 
@@ -233,9 +234,25 @@ export default function OnboardingModal({ onDone }: OnboardingModalProps) {
                 })}
               </div>
 
-              <button className="btn" onClick={handleFinish} style={{ gap: 8 }}>
-                <Sparkles size={16} /> Start exploring <ArrowRight size={16} />
-              </button>
+              <div style={{
+                padding: '10px 14px', borderRadius: 'var(--radius-md)',
+                background: 'var(--surface-container-low)',
+                border: '1px solid var(--outline-variant)',
+                fontSize: '0.75rem', color: 'var(--on-surface-variant)',
+                marginBottom: 20, textAlign: 'left', lineHeight: 1.5,
+              }}>
+                <strong style={{ color: 'var(--on-surface)' }}>Recommended Ollama models:</strong>{' '}
+                <code>{DEFAULT_LLM_MODEL}</code> (chat) and <code>{DEFAULT_EMBEDDING_MODEL}</code> (semantic search) — pull them anytime in Settings.
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <button className="btn-secondary" onClick={() => handleFinish(false)} style={{ gap: 6 }}>
+                  Skip tour
+                </button>
+                <button className="btn" onClick={() => handleFinish(true)} style={{ gap: 8 }}>
+                  <Compass size={16} /> Take quick tour <ArrowRight size={16} />
+                </button>
+              </div>
             </div>
           )}
         </div>

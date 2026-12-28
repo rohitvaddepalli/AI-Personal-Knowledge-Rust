@@ -7,7 +7,7 @@ A lightweight, local-first **AI-Powered Personal Knowledge Management** desktop 
 - **Desktop Shell (`frontend/src-tauri/`)**: Tauri v2 native Windows shell embedding the Rust backend directly in-process (no external Python runtime or sidecar process).
 - **Core Backend (`rust-backend/`)**: Pure-Rust `second_brain_core` library and `second-brain-server` binary built on Axum, Tokio, and bundled SQLite (`rusqlite` with FTS5 full-text search and `f32` cosine vector similarity).
 - **Frontend (`frontend/`)**: React 18, TypeScript, Vite, Tailwind CSS, TipTap editor, and 2D force-directed knowledge graph.
-- **Local AI**: Connects to [Ollama](https://ollama.com/) (e.g., `qwen2.5:0.5b`, `nomic-embed-text`) or optional cloud providers (OpenAI, Anthropic) with graceful offline fallbacks.
+- **Local AI**: Connects to [Ollama](https://ollama.com/) (e.g., `qwen3.5:2b`, `qwen3-embedding:0.6b`) or optional cloud providers (OpenAI, Anthropic) with graceful offline fallbacks.
 
 ### Resource Profile (WSL Release Benchmark)
 - **Server binary size**: ~4.8 MB

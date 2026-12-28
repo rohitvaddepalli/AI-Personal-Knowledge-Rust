@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Pin, Trash2, CheckSquare, X, Link2, FileText, Plus, AlertCircle, ArrowUpRight, Sparkles } from 'lucide-react';
 import { apiUrl } from '../lib/api';
+import { getActiveModel } from '../lib/models';
 import FileUploadModal from '../components/FileUploadModal';
 
 interface Note {
@@ -188,7 +189,7 @@ export default function NoteList() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           url: importUrlStr,
-          model: localStorage.getItem('activeModel') || 'qwen2.5:0.5b',
+          model: getActiveModel(),
           ai_summarize: aiSummarize,
         }),
       });

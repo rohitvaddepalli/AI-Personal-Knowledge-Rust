@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { getActiveModel } from '../lib/models';
 import {
   Brain, Download, ChevronLeft,
   Check, X, RotateCcw, Sparkles, Edit2, Trash2, Eye,
@@ -79,7 +80,7 @@ export default function FlashcardsPage() {
     if (!genNoteId) return;
     setGenerating(true);
     try {
-      const model = localStorage.getItem('activeModel') || 'qwen2.5:0.5b';
+      const model = getActiveModel();
       const res = await fetch(apiUrl('/api/flashcards/generate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

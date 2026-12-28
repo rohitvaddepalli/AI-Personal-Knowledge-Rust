@@ -3,7 +3,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen, PenTool, RefreshCw, LayoutTemplate, Network,
   Sparkles, Layers, CheckSquare, Trash2,
-  Settings as SettingsIcon, Plus, Menu, X,
+  Settings as SettingsIcon, HelpCircle, Plus, Menu, X,
   Database, BookMarked, Puzzle, Brain,
   Inbox, ChevronDown, Search, GraduationCap, Upload,
   Sun, Moon, BarChart2, Newspaper, Sprout, CalendarDays, FileInput, Webhook,
@@ -13,6 +13,7 @@ import { useDesktopRuntime } from './context/DesktopRuntimeContext';
 import { DownloadProvider, useDownload } from './context/DownloadContext';
 import CommandPalette from './components/CommandPalette';
 import OnboardingModal from './components/OnboardingModal';
+import OnboardingTour from './components/OnboardingTour';
 import FileUploadModal from './components/FileUploadModal';
 import ResourceMonitorWidget from './components/ResourceMonitorWidget';
 import { UIProvider } from './context/UIContext';
@@ -197,6 +198,7 @@ function AppContent() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showTour, setShowTour] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   const [inboxCount, setInboxCount] = useState(0);
   const [theme, setTheme] = useState<'light' | 'dark'>(
@@ -213,6 +215,12 @@ function AppContent() {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#0E0D0C' : '#F4EFE6');
   }, [theme]);
+
+  useEffect(() => {
+    const startTour = () => setShowTour(true);
+    window.addEventListener('sb:start-tour', startTour);
+    return () => window.removeEventListener('sb:start-tour', startTour);
+  }, []);
 
   useEffect(() => {
     const done = localStorage.getItem('onboardingDone');
@@ -310,7 +318,19 @@ function AppContent() {
     <div className="flex h-screen overflow-hidden" style={{ background: 'transparent', color: 'var(--on-surface)' }}>
       {/* Overlays */}
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
-      {showOnboarding && <OnboardingModal onDone={() => setShowOnboarding(false)} />}
+      {showOnboarding && (
+        <OnboardingModal
+          onDone={(startTour) => {
+            setShowOnboarding(false);
+            if (startTour) setShowTour(true);
+          }}
+        />
+      )}
+      <OnboardingTour
+        open={showTour}
+        onClose={() => setShowTour(false)}
+        onEnsureSidebarOpen={setMobileOpen}
+      />
       {showUpload && <FileUploadModal onClose={() => setShowUpload(false)} />}
       <ResourceMonitorWidget />
 
@@ -384,6 +404,7 @@ function AppContent() {
         {/* Primary Capture Button */}
         <div style={{ marginBottom: 12 }}>
           <button
+            data-tour="quick-capture"
             className="nv-quick-capture"
             onClick={() => { navigate('/notes/new'); setMobileOpen(false); }}
           >
@@ -395,7 +416,7 @@ function AppContent() {
         {/* Grouped Navigation */}
         <nav className="nv-nav" aria-label="Primary navigation">
           {/* Workspace */}
-          <div className="nv-nav-group">
+          <div className="nv-nav-group" data-tour="workspace-nav">
             <div className="nv-nav-group-label">Workspace</div>
             {WORKSPACE_ITEMS.map((item) => (
               <NavItem
@@ -409,7 +430,7 @@ function AppContent() {
           </div>
 
           {/* Knowledge */}
-          <div className="nv-nav-group">
+          <div className="nv-nav-group" data-tour="knowledge-nav">
             <div className="nv-nav-group-label">Knowledge</div>
             {KNOWLEDGE_ITEMS.map((item) => (
               <NavItem
@@ -458,7 +479,7 @@ function AppContent() {
           </div>
 
           {/* System */}
-          <div className="nv-nav-group">
+          <div className="nv-nav-group" data-tour="settings">
             <div className="nv-nav-group-label">System</div>
             {SYSTEM_ITEMS.map((item) => (
               <NavItem
@@ -501,7 +522,7 @@ function AppContent() {
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6 }} data-tour="import">
             <button
               type="button"
               className="btn-secondary"
@@ -551,6 +572,7 @@ function AppContent() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             <button
               type="button"
+              data-tour="search"
               onClick={() => setCmdOpen(true)}
               className="nv-topbar-search"
               aria-label="Search vault"
@@ -562,6 +584,7 @@ function AppContent() {
 
             <button
               type="button"
+              data-tour="ask-ai"
               className="btn-ghost"
               onClick={() => navigate('/ask')}
               title="Ask Brain AI"
@@ -569,6 +592,17 @@ function AppContent() {
             >
               <Sparkles size={14} />
               <span className="hidden sm:inline">Ask AI</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setShowTour(true)}
+              title="Start guided tour"
+              aria-label="Start guided tour"
+              style={{ padding: '6px 8px', fontSize: '0.75rem', color: 'var(--on-surface-dim)' }}
+            >
+              <HelpCircle size={15} />
             </button>
           </div>
         </header>

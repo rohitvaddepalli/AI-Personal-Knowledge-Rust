@@ -117,27 +117,33 @@ pub struct LlmSettings {
     pub providers: HashMap<String, ProviderConfig>,
 }
 
+pub const DEFAULT_CHAT_MODEL: &str = "qwen3.5:2b";
+pub const DEFAULT_EMBEDDING_MODEL: &str = "qwen3-embedding:0.6b";
+
 fn default_provider() -> String {
     "ollama".into()
 }
 fn default_model() -> String {
-    "qwen2.5:0.5b".into()
+    DEFAULT_CHAT_MODEL.into()
 }
 fn default_fallback_chain() -> Vec<String> {
     vec!["ollama".into()]
 }
 fn default_providers() -> HashMap<String, ProviderConfig> {
     let mut map = HashMap::new();
-        map.insert(
-            "ollama".into(),
-            ProviderConfig {
-                enabled: true,
-                base_url: Some("http://127.0.0.1:11434".into()),
-                api_key: None,
-                has_api_key: false,
-                models: Some(vec!["qwen2.5:0.5b".into(), "nomic-embed-text".into()]),
-            },
-        );
+    map.insert(
+        "ollama".into(),
+        ProviderConfig {
+            enabled: true,
+            base_url: Some("http://127.0.0.1:11434".into()),
+            api_key: None,
+            has_api_key: false,
+            models: Some(vec![
+                DEFAULT_CHAT_MODEL.into(),
+                DEFAULT_EMBEDDING_MODEL.into(),
+            ]),
+        },
+    );
     map.insert("openai".into(), ProviderConfig::default());
     map.insert("anthropic".into(), ProviderConfig::default());
     map.insert("google".into(), ProviderConfig::default());

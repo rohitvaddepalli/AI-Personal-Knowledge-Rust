@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { getActiveModel } from '../lib/models';
 import { Link } from 'react-router-dom';
 import {
   Inbox, Tag, Archive, RefreshCw, Sparkles, ExternalLink,
@@ -136,7 +137,7 @@ export default function InboxPage() {
       const res = await fetch(apiUrl(`/api/notes/${note.id}/summarize`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: localStorage.getItem('activeModel') || 'qwen2.5:0.5b' }),
+        body: JSON.stringify({ model: getActiveModel() }),
       });
       if (!res.ok) throw new Error('Summarize failed');
       const data = await res.json();

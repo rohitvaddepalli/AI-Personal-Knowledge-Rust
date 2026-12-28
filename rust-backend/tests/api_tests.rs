@@ -332,7 +332,7 @@ async fn api_keys_are_redacted_in_responses_and_preserved_on_patch() {
     let patch_body = json!({
         "llm": {
             "default_provider": "ollama",
-            "default_model": "qwen2.5:0.5b",
+            "default_model": "qwen3.5:2b",
             "cloud_opt_in": true,
             "fallback_chain": ["ollama"],
             "feature_routing": {},
@@ -383,7 +383,7 @@ async fn api_keys_are_redacted_in_responses_and_preserved_on_patch() {
     let second_patch = json!({
         "llm": {
             "default_provider": "ollama",
-            "default_model": "qwen2.5:0.5b",
+            "default_model": "qwen3.5:2b",
             "cloud_opt_in": true,
             "fallback_chain": ["ollama"],
             "feature_routing": {},

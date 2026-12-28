@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Save, ServerCog, Shield, Sparkles, Gauge, KeyRound } from 'lucide-react';
+import { Compass, Download, Save, ServerCog, Shield, Sparkles, Gauge, KeyRound } from 'lucide-react';
 import { apiUrl } from '../lib/api';
+import { DEFAULT_EMBEDDING_MODEL, DEFAULT_LLM_MODEL, getActiveModel } from '../lib/models';
 import { RuntimeSettings, useDesktopRuntime } from '../context/DesktopRuntimeContext';
 import { useDownload } from '../context/DownloadContext';
 
@@ -10,7 +11,7 @@ export default function Settings() {
   const { saveSystemSettings, status } = useDesktopRuntime();
   const { pulling, pullResult, pullModel } = useDownload();
   const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [modelName, setModelName] = useState('qwen2.5:0.5b');
+  const [modelName, setModelName] = useState(DEFAULT_LLM_MODEL);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<RuntimeSettings | null>(null);
 
@@ -25,7 +26,7 @@ export default function Settings() {
       .catch(() => {});
   }, [pulling, status?.runtime.llm.default_provider, status?.runtime.ollama_base_url]);
 
-  const activeModel = useMemo(() => draft?.llm.default_model || localStorage.getItem('activeModel') || 'qwen2.5:0.5b', [draft]);
+  const activeModel = useMemo(() => draft?.llm.default_model || getActiveModel(), [draft]);
   if (!draft || !status) return null;
 
   const patchDraft = (patch: Partial<RuntimeSettings>) => setDraft((current) => current ? { ...current, ...patch } : current);
@@ -59,7 +60,10 @@ export default function Settings() {
           feature_routing: {
             ...current.llm.feature_routing,
             [feature]: {
-              ...(current.llm.feature_routing[feature] || { provider: current.llm.default_provider, model: current.llm.default_model }),
+              ...(current.llm.feature_routing[feature] || {
+                provider: current.llm.default_provider,
+                model: feature === 'embeddings' ? DEFAULT_EMBEDDING_MODEL : current.llm.default_model,
+              }),
               [key]: value,
             },
           },
@@ -147,7 +151,14 @@ export default function Settings() {
               </select>
             </Field>
             <Field label={`${feature} model`}>
-              <input className="input" value={draft.llm.feature_routing[feature]?.model || draft.llm.default_model} onChange={(e) => patchFeatureRoute(feature, 'model', e.target.value)} />
+              <input
+                className="input"
+                value={
+                  draft.llm.feature_routing[feature]?.model ||
+                  (feature === 'embeddings' ? DEFAULT_EMBEDDING_MODEL : draft.llm.default_model)
+                }
+                onChange={(e) => patchFeatureRoute(feature, 'model', e.target.value)}
+              />
             </Field>
           </div>
         ))}
@@ -216,9 +227,25 @@ export default function Settings() {
             </button>
           </div>
           {pullResult && <div style={{ fontSize: '0.8rem', color: pullResult.startsWith('Error') ? 'var(--error)' : 'var(--secondary)' }}>{pullResult}</div>}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.78rem', color: 'var(--on-surface-dim)' }}>Recommended local models:</span>
+            <button type="button" className="btn-secondary" onClick={() => { setModelName(DEFAULT_LLM_MODEL); void pullModel(DEFAULT_LLM_MODEL); }} disabled={pulling} style={{ fontSize: '0.75rem', padding: '5px 10px' }}>
+              <Download size={12} /> {DEFAULT_LLM_MODEL}
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => { setModelName(DEFAULT_EMBEDDING_MODEL); void pullModel(DEFAULT_EMBEDDING_MODEL); }} disabled={pulling} style={{ fontSize: '0.75rem', padding: '5px 10px' }}>
+              <Download size={12} /> {DEFAULT_EMBEDDING_MODEL}
+            </button>
+          </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <a href={apiUrl('/api/export/all/zip')} className="btn" style={{ textDecoration: 'none' }}>Export All (ZIP)</a>
             <a href={apiUrl('/api/export/vault/obsidian')} className="btn-secondary" style={{ textDecoration: 'none' }}>Obsidian Vault</a>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => window.dispatchEvent(new Event('sb:start-tour'))}
+            >
+              <Compass size={14} /> Restart Guided Tour
+            </button>
           </div>
         </div>
       </Section>

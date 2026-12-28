@@ -5,6 +5,7 @@
  * Shows inline diff with Accept / Reject.
  */
 import { useState, useEffect, useRef } from 'react';
+import { DEFAULT_LLM_MODEL } from '../lib/models';
 import {
   Sparkles, RotateCcw, BookOpen, Languages, Pencil,
   Check, X, Loader2,
@@ -38,7 +39,7 @@ interface Props {
   onClose: () => void;
 }
 
-export default function WritingAssistant({ noteId, selection, context, model = 'qwen2.5:0.5b', onAccept, onClose }: Props) {
+export default function WritingAssistant({ noteId, selection, context, model = DEFAULT_LLM_MODEL, onAccept, onClose }: Props) {
   const [activeAction, setActiveAction] = useState<AssistAction | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);

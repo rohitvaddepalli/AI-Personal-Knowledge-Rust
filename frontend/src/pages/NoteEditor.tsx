@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiUrl } from '../lib/api';
+import { getActiveModel } from '../lib/models';
 import { BlockEditor } from '../components/BlockEditor';
 import { VoiceMemo } from '../components/VoiceMemo';
 import { Save, Maximize2, Minimize2, Sparkles, Tag, Wand2, Link2, X } from 'lucide-react';
@@ -69,7 +70,7 @@ export default function NoteEditor() {
     try {
       const res = await fetch(apiUrl('/api/notes/suggest-tags'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, content, model: localStorage.getItem('activeModel') || 'qwen2.5:0.5b' }),
+        body: JSON.stringify({ title, content, model: getActiveModel() }),
       });
       if (res.ok) {
         const suggestedTags = await res.json();
@@ -129,7 +130,7 @@ export default function NoteEditor() {
   }, []);
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
-  const model = localStorage.getItem('activeModel') || 'qwen2.5:0.5b';
+  const model = getActiveModel();
 
   return (
     <div style={{

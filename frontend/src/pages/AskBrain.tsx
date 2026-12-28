@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { getActiveModel } from '../lib/models';
 import { Link } from 'react-router-dom';
 import {
   Send, Sparkles, ExternalLink, MessageSquare, Trash2, Edit3,
@@ -193,7 +194,7 @@ export default function AskBrain() {
   const [loading, setLoading] = useState(false);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [activeModel, setActiveModel] = useState(
-    () => localStorage.getItem('activeModel') || 'qwen2.5:0.5b'
+    () => getActiveModel()
   );
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [sessions, setSessions] = useState<any[]>([]);

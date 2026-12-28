@@ -4,6 +4,7 @@ import ConnectionsSidebar from '../components/ConnectionsSidebar';
 import { BlockEditor } from '../components/BlockEditor';
 import { MarkdownPreview } from '../components/Markdown';
 import { apiUrl, isDesktopRuntime } from '../lib/api';
+import { getActiveModel } from '../lib/models';
 import { pickDesktopFile } from '../lib/desktopFiles';
 import {
   Pin, Edit3, Save, X, ChevronRight, Clock, Paperclip, Download,
@@ -285,7 +286,7 @@ export default function NoteDetail() {
         body: JSON.stringify({
           question: q, note_id: id, session_id: sessionId,
           profile_context: localStorage.getItem('profileBio') || undefined,
-          model: localStorage.getItem('activeModel') || 'qwen2.5:0.5b'
+          model: getActiveModel()
         }),
       });
       const data = await res.json();
@@ -302,7 +303,7 @@ export default function NoteDetail() {
     try {
       const res = await fetch(apiUrl(`/api/notes/${id}/summarize`), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: localStorage.getItem('activeModel') || 'qwen2.5:0.5b' })
+        body: JSON.stringify({ model: getActiveModel() })
       });
       if (!res.ok) { setAiResult(`Error: ${await res.text()}`); return; }
       const data = await res.json();
@@ -324,7 +325,7 @@ export default function NoteDetail() {
     try {
       const res = await fetch(apiUrl(`/api/notes/${id}/transform`), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ instruction: resolveInstruction(), model: localStorage.getItem('activeModel') || 'qwen2.5:0.5b' }),
+        body: JSON.stringify({ instruction: resolveInstruction(), model: getActiveModel() }),
       });
       if (!res.ok) { setAiResult(`Error: ${await res.text()}`); return; }
       const data = await res.json();
