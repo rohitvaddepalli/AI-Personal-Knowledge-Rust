@@ -371,6 +371,15 @@ pub async fn serve_listener(
     .await
 }
 
+pub async fn serve_std_listener(
+    state: AppState,
+    std_listener: std::net::TcpListener,
+) -> Result<(), std::io::Error> {
+    std_listener.set_nonblocking(true)?;
+    let listener = tokio::net::TcpListener::from_std(std_listener)?;
+    serve_listener(state, listener).await
+}
+
 pub async fn serve(state: AppState, addr: SocketAddr) -> Result<(), std::io::Error> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     serve_listener(state, listener).await

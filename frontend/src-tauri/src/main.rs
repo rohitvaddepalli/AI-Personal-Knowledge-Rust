@@ -5,7 +5,7 @@ use std::{
     net::{SocketAddr, TcpListener},
 };
 
-use second_brain_core::{config::AppConfig, serve_listener, state::AppState};
+use second_brain_core::{config::AppConfig, serve_std_listener, state::AppState};
 use serde::Serialize;
 use tauri::{
     menu::{Menu, PredefinedMenuItem, Submenu},
@@ -110,15 +110,8 @@ fn start_embedded_backend<R: Runtime>(
         .map_err(|e| std::io::Error::other(e.to_string()))?;
 
     tauri::async_runtime::spawn(async move {
-        match tokio::net::TcpListener::from_std(std_listener) {
-            Ok(listener) => {
-                if let Err(err) = serve_listener(state, listener).await {
-                    eprintln!("Embedded Rust backend error: {err}");
-                }
-            }
-            Err(err) => {
-                eprintln!("Embedded Rust backend listener error: {err}");
-            }
+        if let Err(err) = serve_std_listener(state, std_listener).await {
+            eprintln!("Embedded Rust backend error: {err}");
         }
     });
 
