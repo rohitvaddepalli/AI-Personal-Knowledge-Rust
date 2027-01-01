@@ -25,17 +25,28 @@ function ConfirmDialog({
 }) {
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Confirm action"
       style={{
         position: 'fixed', inset: 0, zIndex: 200,
-        background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
-      onClick={onCancel}
     >
+      <button
+        type="button"
+        aria-label="Close confirmation dialog"
+        onClick={onCancel}
+        style={{
+          position: 'fixed', inset: 0, width: '100%', height: '100%',
+          border: 'none', padding: 0,
+          background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)',
+        }}
+      />
       <div
         className="animate-slide-up"
-        onClick={(e) => e.stopPropagation()}
         style={{
+          position: 'relative', zIndex: 1,
           background: 'var(--surface-container)', borderRadius: 'var(--radius-xl)',
           padding: 28, maxWidth: 400, width: '90%', border: '1px solid var(--outline)',
         }}
@@ -350,7 +361,7 @@ export default function NoteDetail() {
         <ConfirmDialog
           message="Delete this attachment? This cannot be undone."
           confirmLabel="Delete"
-          onConfirm={() => { confirmDeleteAttachment(confirmDeleteAtt); setConfirmDeleteAtt(null); }}
+          onConfirm={() => { void confirmDeleteAttachment(confirmDeleteAtt); setConfirmDeleteAtt(null); }}
           onCancel={() => setConfirmDeleteAtt(null)}
         />
       )}
@@ -358,7 +369,7 @@ export default function NoteDetail() {
         <ConfirmDialog
           message="Restore this version? The current state will be saved as a new version first."
           confirmLabel="Restore"
-          onConfirm={() => { confirmRestoreVersion(confirmRestoreVer); setConfirmRestoreVer(null); }}
+          onConfirm={() => { void confirmRestoreVersion(confirmRestoreVer); setConfirmRestoreVer(null); }}
           onCancel={() => setConfirmRestoreVer(null)}
         />
       )}
@@ -366,7 +377,7 @@ export default function NoteDetail() {
         <ConfirmDialog
           message="Move this note to trash? You can restore it later."
           confirmLabel="Move to Trash"
-          onConfirm={() => { deleteNote(); setConfirmDeleteNote(false); }}
+          onConfirm={() => { void deleteNote(); setConfirmDeleteNote(false); }}
           onCancel={() => setConfirmDeleteNote(false)}
         />
       )}
@@ -688,25 +699,32 @@ export default function NoteDetail() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 250, overflowY: 'auto' }}>
                 {versions.map((v: any) => (
                   <div key={v.id}
-                    onClick={() => setSelectedVersion(selectedVersion?.id === v.id ? null : v)}
                     style={{
                       padding: 10, borderRadius: 'var(--radius-sm)',
                       background: selectedVersion?.id === v.id ? 'var(--surface-container-high)' : 'var(--surface-container-low)',
-                      cursor: 'pointer', transition: 'background 200ms',
+                      transition: 'background 200ms',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedVersion(selectedVersion?.id === v.id ? null : v)}
+                      style={{
+                        width: '100%', background: 'transparent', border: 'none', padding: 0,
+                        cursor: 'pointer', color: 'inherit', font: 'inherit',
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                      }}
+                    >
                       <span style={{ fontWeight: 600, fontSize: '0.8125rem' }}>v{v.version_number}</span>
                       <span style={{ fontSize: '0.625rem', color: 'var(--on-surface-dim)', fontFamily: 'var(--font-mono)' }}>
                         {new Date(v.created_at).toLocaleString()}
                       </span>
-                    </div>
+                    </button>
                     {selectedVersion?.id === v.id && (
                       <div style={{ marginTop: 8 }}>
                         <p style={{ fontSize: '0.75rem', color: 'var(--on-surface-dim)', marginBottom: 8 }}>
                           {v.content?.substring(0, 150)}...
                         </p>
-                        <button className="btn-secondary" onClick={e => { e.stopPropagation(); restoreVersion(v.id); }} style={{ fontSize: '0.6875rem' }}>
+                        <button type="button" className="btn-secondary" onClick={() => { void restoreVersion(v.id); }} style={{ fontSize: '0.6875rem' }}>
                           Restore
                         </button>
                       </div>
@@ -878,7 +896,7 @@ export default function NoteDetail() {
                   className="input"
                   value={chatQuestion}
                   onChange={e => setChatQuestion(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleChat(); } }}
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleChat(); } }}
                   placeholder="Ask about this note..."
                   style={{ flex: 1, fontSize: '0.75rem', padding: '6px 10px', background: 'transparent', border: 'none' }}
                 />

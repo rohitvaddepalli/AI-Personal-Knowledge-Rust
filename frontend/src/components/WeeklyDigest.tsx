@@ -174,10 +174,13 @@ export default function WeeklyDigest({ onClose }: WeeklyDigestProps) {
             </div>
           ) : (
             currentNotes.map((note) => (
-              <div
+              <button
+                type="button"
                 key={note.id}
                 onClick={() => { navigate(`/notes/${note.id}`); onClose(); }}
                 style={{
+                  width: '100%',
+                  textAlign: 'left',
                   padding: '12px 16px',
                   background: 'var(--surface-container)',
                   borderRadius: 'var(--radius-md)',
@@ -195,23 +198,24 @@ export default function WeeklyDigest({ onClose }: WeeklyDigestProps) {
                   e.currentTarget.style.borderColor = 'var(--outline-variant)';
                 }}
               >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{
+                <span style={{ display: 'block', flex: 1, minWidth: 0 }}>
+                  <span style={{
+                    display: 'block',
                     fontFamily: 'var(--font-display)', fontWeight: 600,
                     fontSize: '0.875rem', color: 'var(--on-surface)', marginBottom: 3,
                   }}>
                     {note.title}
-                  </div>
-                  <div style={{
+                  </span>
+                  <span style={{
                     fontSize: '0.75rem', color: 'var(--on-surface-dim)',
                     lineHeight: 1.4, overflow: 'hidden',
                     display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
                   }}>
                     {note.snippet}
-                  </div>
-                </div>
+                  </span>
+                </span>
                 <ExternalLink size={12} style={{ color: 'var(--on-surface-dim)', flexShrink: 0, marginTop: 2 }} />
-              </div>
+              </button>
             ))
           )}
         </div>

@@ -351,8 +351,9 @@ export default function FlashcardsPage() {
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div style={{ flex: 2, minWidth: 180 }}>
-            <label style={{ fontSize: '0.6875rem', color: 'var(--on-surface-dim)', display: 'block', marginBottom: 5 }}>Select note</label>
+            <label htmlFor="flashcards-note-select" style={{ fontSize: '0.6875rem', color: 'var(--on-surface-dim)', display: 'block', marginBottom: 5 }}>Select note</label>
             <select
+              id="flashcards-note-select"
               className="input"
               value={genNoteId}
               onChange={(e) => setGenNoteId(e.target.value)}
@@ -365,8 +366,9 @@ export default function FlashcardsPage() {
             </select>
           </div>
           <div style={{ width: 90 }}>
-            <label style={{ fontSize: '0.6875rem', color: 'var(--on-surface-dim)', display: 'block', marginBottom: 5 }}>Count</label>
+            <label htmlFor="flashcards-card-count" style={{ fontSize: '0.6875rem', color: 'var(--on-surface-dim)', display: 'block', marginBottom: 5 }}>Count</label>
             <input
+              id="flashcards-card-count"
               type="number" min={1} max={20}
               className="input"
               value={genCount}

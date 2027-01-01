@@ -335,7 +335,9 @@ function AppContent() {
       <ResourceMonitorWidget />
 
       {/* Mobile backdrop */}
-      <div
+      <button
+        type="button"
+        aria-label="Close navigation menu"
         className={`nv-mobile-backdrop ${mobileOpen ? 'open' : ''}`}
         onClick={() => setMobileOpen(false)}
       />

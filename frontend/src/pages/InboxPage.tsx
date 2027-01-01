@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getActiveModel } from '../lib/models';
 import { Link } from 'react-router-dom';
 import {
@@ -19,7 +19,7 @@ interface InboxNote {
 function timeAgo(dateStr: string | null): string {
   if (!dateStr) return '';
   const date = new Date(dateStr);
-  if (isNaN(date.getTime())) return '';
+  if (Number.isNaN(date.getTime())) return '';
   const diff = Date.now() - date.getTime();
   const mins = Math.floor(diff / 60000);
   if (mins < 1) return 'just now';
@@ -48,10 +48,16 @@ function Toast({ message, type = 'success' }: { message: string; type?: 'success
 
 function TagInput({ onSave, onCancel }: { onSave: (tags: string[]) => void; onCancel: () => void }) {
   const [value, setValue] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
   return (
     <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
       <input
-        autoFocus
+        ref={inputRef}
         className="input"
         value={value}
         onChange={(e) => setValue(e.target.value)}

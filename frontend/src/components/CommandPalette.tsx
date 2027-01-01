@@ -332,18 +332,29 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command palette"
       style={{
         position: 'fixed', inset: 0, zIndex: 400,
-        background: 'rgba(10, 9, 8, 0.62)', backdropFilter: 'blur(10px)',
         display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
         paddingTop: '12vh', paddingLeft: 16, paddingRight: 16,
       }}
-      onClick={onClose}
     >
+      <button
+        type="button"
+        aria-label="Close command palette"
+        onClick={onClose}
+        style={{
+          position: 'fixed', inset: 0, width: '100%', height: '100%',
+          border: 'none', padding: 0,
+          background: 'rgba(10, 9, 8, 0.62)', backdropFilter: 'blur(10px)',
+        }}
+      />
       <div
         className="animate-slide-up glass-panel"
-        onClick={(e) => e.stopPropagation()}
         style={{
+          position: 'relative', zIndex: 1,
           width: '100%', maxWidth: 580, maxHeight: '70vh',
           borderRadius: 'var(--radius-xl)',
           overflow: 'hidden',

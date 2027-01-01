@@ -40,12 +40,12 @@ const ImportExportPage: React.FC = () => {
     e.preventDefault();
     setDragOver(false);
     const file = e.dataTransfer.files[0];
-    if (file) runImport(file);
+    if (file) void runImport(file);
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) runImport(file);
+    if (file) void runImport(file);
   };
 
   const runImport = async (file: File) => {
@@ -146,25 +146,26 @@ const ImportExportPage: React.FC = () => {
             ))}
           </div>
 
-          <div
+          <label htmlFor="import-file-input" style={{ display: 'none' }}>Import File</label>
+          <input id="import-file-input" ref={fileRef} type="file" hidden accept=".zip,.json,.md" onChange={handleFileSelect} />
+          <button
+            type="button"
             className={`drop-zone ${dragOver ? 'drag-over' : ''} ${importing ? 'loading' : ''}`}
             onDragOver={e => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleFileDrop}
             onClick={() => fileRef.current?.click()}
           >
-            <label htmlFor="import-file-input" style={{ display: 'none' }}>Import File</label>
-            <input id="import-file-input" ref={fileRef} type="file" hidden accept=".zip,.json,.md" onChange={handleFileSelect} />
             {importing ? (
-              <div className="drop-loading"><div className="spinner" /><span>Importing…</span></div>
+              <span className="drop-loading"><span className="spinner" /><span>Importing…</span></span>
             ) : (
               <>
-                <div className="drop-icon">📂</div>
-                <div className="drop-text">Drop file here or <span className="drop-link">browse</span></div>
-                <div className="drop-sub">{IMPORT_FORMATS.find(f => f.id === selectedImport)?.hint}</div>
+                <span className="drop-icon" style={{ display: 'block' }}>📂</span>
+                <span className="drop-text" style={{ display: 'block' }}>Drop file here or <span className="drop-link">browse</span></span>
+                <span className="drop-sub" style={{ display: 'block' }}>{IMPORT_FORMATS.find(f => f.id === selectedImport)?.hint}</span>
               </>
             )}
-          </div>
+          </button>
 
           {importResult && (
             <div className="import-result">
@@ -230,9 +231,9 @@ const ImportExportPage: React.FC = () => {
         .format-label { font-weight: 600; font-size: .9rem; color: var(--on-surface); }
         .format-hint  { font-size: .75rem; color: var(--on-surface-dim); }
 
-        .drop-zone    { border: 2px dashed var(--outline); border-radius: var(--radius-xl);
+        .drop-zone    { width: 100%; border: 2px dashed var(--outline); border-radius: var(--radius-xl);
                         padding: 3rem 2rem; text-align: center; cursor: pointer;
-                        background: var(--surface-container-lowest);
+                        background: var(--surface-container-lowest); font: inherit; color: inherit;
                         transition: border-color 200ms, background 200ms; }
         .drop-zone:hover, .drop-zone.drag-over { border-color: var(--primary); background: var(--primary-container); }
         .drop-zone.loading { cursor: default; pointer-events: none; }

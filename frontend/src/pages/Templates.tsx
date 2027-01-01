@@ -24,7 +24,7 @@ export default function Templates() {
   });
 
   useEffect(() => {
-    fetchTemplates();
+    void fetchTemplates();
   }, []);
 
   const fetchTemplates = async () => {
@@ -47,7 +47,7 @@ export default function Templates() {
       if (res.ok) {
         setShowCreate(false);
         setNewTemplate({ name: '', description: '', icon: '📝', title_template: '', content_template: '' });
-        fetchTemplates();
+        await fetchTemplates();
       }
     } catch (e) {
       console.error(e);
@@ -62,7 +62,7 @@ export default function Templates() {
     if (!confirm('Delete this template?')) return;
     try {
       await fetch(apiUrl(`/api/templates/${id}`), { method: 'DELETE' });
-      fetchTemplates();
+      await fetchTemplates();
     } catch (e) {
       console.error(e);
     }

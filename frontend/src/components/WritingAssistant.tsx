@@ -48,6 +48,7 @@ export default function WritingAssistant({ noteId, selection, context, model = D
   const [customInstruction, setCustomInstruction] = useState('');
   const [showLangMenu, setShowLangMenu] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const customInputRef = useRef<HTMLInputElement>(null);
 
   // Close on Escape
   useEffect(() => {
@@ -97,13 +98,19 @@ export default function WritingAssistant({ noteId, selection, context, model = D
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!e.altKey) return;
-      if (e.key === 'c' || e.key === 'C') { e.preventDefault(); runAction(ACTIONS[0]); }
-      if (e.key === 'r' || e.key === 'R') { e.preventDefault(); runAction(ACTIONS[1]); }
+      if (e.key === 'c' || e.key === 'C') { e.preventDefault(); void runAction(ACTIONS[0]); }
+      if (e.key === 'r' || e.key === 'R') { e.preventDefault(); void runAction(ACTIONS[1]); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selection, noteId, model]);
+
+  useEffect(() => {
+    if (activeAction?.key === 'custom' && !result && !loading) {
+      customInputRef.current?.focus();
+    }
+  }, [activeAction, result, loading]);
 
   return (
     <div
@@ -184,7 +191,7 @@ export default function WritingAssistant({ noteId, selection, context, model = D
           {LANGUAGES.map((lang) => (
             <button
               key={lang}
-              onClick={() => { setLanguage(lang); runAction(ACTIONS[3]); }}
+              onClick={() => { setLanguage(lang); void runAction(ACTIONS[3]); }}
               style={{
                 padding: '5px 10px', borderRadius: 'var(--radius-full)',
                 border: `1px solid ${language === lang ? 'var(--primary)' : 'var(--outline-variant)'}`,
@@ -202,10 +209,10 @@ export default function WritingAssistant({ noteId, selection, context, model = D
       {activeAction?.key === 'custom' && !result && !loading && (
         <div style={{ padding: '0 10px 10px', display: 'flex', gap: 6 }}>
           <input
-            autoFocus
+            ref={customInputRef}
             value={customInstruction}
             onChange={(e) => setCustomInstruction(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') runAction(ACTIONS[4]); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') void runAction(ACTIONS[4]); }}
             placeholder="e.g. Make it more formal…"
             style={{
               flex: 1, padding: '7px 11px', fontSize: '0.8125rem',

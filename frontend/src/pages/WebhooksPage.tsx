@@ -88,8 +88,14 @@ const WebhooksPage: React.FC = () => {
   };
 
   const copyToken = (token: string) => {
-    navigator.clipboard.writeText(token);
-    showToast('Copied!', 'success');
+    navigator.clipboard.writeText(token).then(
+      () => {
+        showToast('Copied!', 'success');
+      },
+      () => {
+        showToast('Failed to copy', 'error');
+      },
+    );
   };
 
   const apiBase = getApiBaseUrl();
@@ -126,8 +132,9 @@ const WebhooksPage: React.FC = () => {
         <form className="hook-form" onSubmit={handleRegister}>
           <div className="form-row">
             <div className="form-group">
-              <label>Name *</label>
+              <label htmlFor="webhook-name">Name *</label>
               <input
+                id="webhook-name"
                 type="text"
                 placeholder="e.g. Zapier Capture"
                 value={form.name}
@@ -136,8 +143,9 @@ const WebhooksPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label>Source label</label>
+              <label htmlFor="webhook-source-label">Source label</label>
               <input
+                id="webhook-source-label"
                 type="text"
                 placeholder="webhook"
                 value={form.source_label}
@@ -147,16 +155,18 @@ const WebhooksPage: React.FC = () => {
           </div>
           <div className="form-row">
             <div className="form-group">
-              <label>Title field (JSON path)</label>
+              <label htmlFor="webhook-title-field">Title field (JSON path)</label>
               <input
+                id="webhook-title-field"
                 type="text"
                 value={form.extract_title_field}
                 onChange={e => setForm(f => ({ ...f, extract_title_field: e.target.value }))}
               />
             </div>
             <div className="form-group">
-              <label>Body field (JSON path)</label>
+              <label htmlFor="webhook-body-field">Body field (JSON path)</label>
               <input
+                id="webhook-body-field"
                 type="text"
                 value={form.extract_body_field}
                 onChange={e => setForm(f => ({ ...f, extract_body_field: e.target.value }))}
@@ -164,8 +174,9 @@ const WebhooksPage: React.FC = () => {
             </div>
           </div>
           <div className="form-group">
-            <label>HMAC secret (optional)</label>
+            <label htmlFor="webhook-secret">HMAC secret (optional)</label>
             <input
+              id="webhook-secret"
               type="password"
               placeholder="Leave blank for no signature verification"
               value={form.secret}

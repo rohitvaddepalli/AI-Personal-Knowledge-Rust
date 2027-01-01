@@ -19,8 +19,8 @@ export default function DailyNotes() {
   const [editContent, setEditContent] = useState('');
 
   useEffect(() => {
-    fetchTodayNote();
-    fetchAllDailyNotes();
+    void fetchTodayNote();
+    void fetchAllDailyNotes();
   }, []);
 
   const fetchTodayNote = async () => {
@@ -54,8 +54,8 @@ export default function DailyNotes() {
       });
       if (res.ok) {
         setIsEditing(false);
-        fetchTodayNote();
-        fetchAllDailyNotes();
+        await fetchTodayNote();
+        await fetchAllDailyNotes();
       }
     } catch (e) {
       console.error(e);

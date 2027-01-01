@@ -27,17 +27,27 @@ function ConfirmDialog({
 }) {
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Confirm action"
       style={{
         position: 'fixed', inset: 0, zIndex: 200,
-        background: 'rgba(10,9,8,0.62)', backdropFilter: 'blur(8px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
-      onClick={onCancel}
     >
+      <button
+        type="button"
+        aria-label="Close confirmation dialog"
+        onClick={onCancel}
+        style={{
+          position: 'fixed', inset: 0, width: '100%', height: '100%',
+          border: 'none', padding: 0,
+          background: 'rgba(10,9,8,0.62)', backdropFilter: 'blur(8px)',
+        }}
+      />
       <div
         className="animate-slide-up nv-bento-card"
-        onClick={(e) => e.stopPropagation()}
-        style={{ padding: 28, maxWidth: 400, width: '90%', border: '1px solid var(--outline)' }}
+        style={{ position: 'relative', zIndex: 1, padding: 28, maxWidth: 400, width: '90%', border: '1px solid var(--outline)' }}
       >
         <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
           <AlertCircle size={20} style={{ color: 'var(--error)', flexShrink: 0, marginTop: 2 }} />
@@ -86,7 +96,7 @@ function getErrorMessage(status: number) {
 
 function timeAgo(dateStr: string) {
   const date = new Date(dateStr);
-  if (isNaN(date.getTime())) return '';
+  if (Number.isNaN(date.getTime())) return '';
   const diff = Date.now() - date.getTime();
   if (diff <= 0) return 'Just now';
   const mins = Math.floor(diff / 60000);
@@ -304,7 +314,7 @@ export default function NoteList() {
         <ConfirmDialog
           message="Move this note to trash? You can restore it later."
           confirmLabel="Move to Trash"
-          onConfirm={() => { deleteNote(confirmDeleteNote); setConfirmDeleteNote(null); }}
+          onConfirm={() => { void deleteNote(confirmDeleteNote); setConfirmDeleteNote(null); }}
           onCancel={() => setConfirmDeleteNote(null)}
         />
       )}
@@ -515,7 +525,7 @@ export default function NoteList() {
                   <div style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}>
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); togglePin(note.id, note.is_pinned); }}
+                      onClick={(e) => { e.stopPropagation(); void togglePin(note.id, note.is_pinned); }}
                       aria-label={note.is_pinned ? 'Unpin note' : 'Pin note'}
                       title={note.is_pinned ? 'Unpin' : 'Pin'}
                       style={{
@@ -579,19 +589,29 @@ export default function NoteList() {
       {/* Capture Modal */}
       {showCaptureModal && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Capture Knowledge"
           style={{
             position: 'fixed', inset: 0, zIndex: 100,
-            background: 'rgba(10, 9, 8, 0.65)', backdropFilter: 'blur(10px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
           }}
-          onClick={() => setShowCaptureModal(false)}
         >
+          <button
+            type="button"
+            aria-label="Close capture modal"
+            onClick={() => setShowCaptureModal(false)}
+            style={{
+              position: 'fixed', inset: 0, width: '100%', height: '100%',
+              border: 'none', padding: 0,
+              background: 'rgba(10, 9, 8, 0.65)', backdropFilter: 'blur(10px)',
+            }}
+          />
           <div
             className="animate-slide-up nv-bento-card"
-            onClick={(e) => e.stopPropagation()}
             style={{
               width: '100%', maxWidth: 540,
-              borderRadius: 'var(--radius-xl)', padding: 28, position: 'relative',
+              borderRadius: 'var(--radius-xl)', padding: 28, position: 'relative', zIndex: 1,
               border: '1px solid var(--outline)',
             }}
           >
@@ -661,7 +681,7 @@ export default function NoteList() {
                     <input
                       value={importUrlStr}
                       onChange={(e) => setImportUrlStr(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') handleImport(); }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void handleImport(); }}
                       placeholder={captureTab === 'youtube' ? 'https://youtube.com/watch?v=...' : 'https://example.com/article-to-save'}
                       style={{
                         background: 'transparent', border: 'none', outline: 'none',

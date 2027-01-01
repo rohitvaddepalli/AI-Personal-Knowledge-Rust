@@ -64,6 +64,13 @@ export default function NoteEditor() {
     setShowAssistant(true);
   }, []);
 
+  useEffect(() => {
+    const el = contentAreaRef.current;
+    if (!el) return;
+    el.addEventListener('mouseup', handleMouseUp);
+    return () => el.removeEventListener('mouseup', handleMouseUp);
+  }, [handleMouseUp]);
+
   const handleAutoTag = async () => {
     if (!title && !content) return;
     setIsTagging(true);
@@ -187,7 +194,6 @@ export default function NoteEditor() {
         <div
           ref={contentAreaRef}
           style={{ flex: 1, overflowY: 'auto', maxWidth: showRelated ? 'calc(100% - 220px)' : 820, position: 'relative' }}
-          onMouseUp={handleMouseUp}
         >
           <input
             type="text"

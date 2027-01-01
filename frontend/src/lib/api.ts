@@ -10,7 +10,11 @@ export function getApiBaseUrl(): string {
 }
 
 export function setApiBaseUrl(url: string): void {
-  apiBaseUrl = url.replace(/\/+$/, '');
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') {
+    end -= 1;
+  }
+  apiBaseUrl = url.slice(0, end);
 }
 
 export function getApiToken(): string | null {

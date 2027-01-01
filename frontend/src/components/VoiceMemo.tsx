@@ -78,9 +78,15 @@ export function VoiceMemo({ onTranscribed, compact = false }: VoiceMemoProps) {
 
   const copyTranscription = () => {
     if (!transcription) return;
-    navigator.clipboard.writeText(transcription);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    navigator.clipboard.writeText(transcription).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      },
+      (err) => {
+        console.error('Failed to copy transcription:', err);
+      },
+    );
   };
 
   const reset = () => {

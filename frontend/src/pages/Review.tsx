@@ -20,7 +20,7 @@ export default function Review() {
   const [showAnswer, setShowAnswer] = useState(false);
   const [stats, setStats] = useState({ total: 0, reviewed: 0 });
 
-  useEffect(() => { fetchDueNotes(); }, []);
+  useEffect(() => { void fetchDueNotes(); }, []);
 
   const fetchDueNotes = async () => {
     try {
@@ -88,7 +88,7 @@ export default function Review() {
         <p style={{ fontSize: '0.875rem', maxWidth: 360, marginBottom: 24 }}>
           You reviewed {stats.reviewed} notes. Come back tomorrow for more reinforcement.
         </p>
-        <button className="btn" onClick={() => { setCurrentIndex(0); setStats(prev => ({ ...prev, reviewed: 0 })); fetchDueNotes(); }}>
+        <button className="btn" onClick={() => { setCurrentIndex(0); setStats(prev => ({ ...prev, reviewed: 0 })); void fetchDueNotes(); }}>
           <RotateCcw size={14} /> Start Over
         </button>
       </div>

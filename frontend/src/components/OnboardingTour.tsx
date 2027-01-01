@@ -233,11 +233,17 @@ export default function OnboardingTour({ open, onClose, onEnsureSidebarOpen }: O
     >
       {/* Click-outside backdrop when centered (no target) */}
       {!rect && (
-        <div
+        <button
+          type="button"
+          aria-label="Close onboarding tour"
           onClick={finish}
           style={{
             position: 'fixed',
             inset: 0,
+            width: '100%',
+            height: '100%',
+            border: 'none',
+            padding: 0,
             background: 'rgba(0, 0, 0, 0.62)',
             backdropFilter: 'blur(3px)',
           }}
@@ -247,9 +253,19 @@ export default function OnboardingTour({ open, onClose, onEnsureSidebarOpen }: O
       {/* Spotlight cutout overlay */}
       {rect && (
         <>
-          <div
+          <button
+            type="button"
+            aria-label="Close onboarding tour"
             onClick={finish}
-            style={{ position: 'fixed', inset: 0, background: 'transparent' }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              border: 'none',
+              padding: 0,
+              background: 'transparent',
+            }}
           />
           <div
             style={{

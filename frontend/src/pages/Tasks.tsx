@@ -13,7 +13,7 @@ export default function Tasks() {
   const [newTaskText, setNewTaskText] = useState('');
 
   useEffect(() => {
-    fetchTasks();
+    void fetchTasks();
   }, []);
 
   const fetchTasks = async () => {
@@ -39,7 +39,7 @@ export default function Tasks() {
       });
       if (res.ok) {
         setNewTaskText('');
-        fetchTasks();
+        await fetchTasks();
       }
     } catch (e) {
       console.error(e);
@@ -53,7 +53,7 @@ export default function Tasks() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_done: !task.is_done })
       });
-      fetchTasks();
+      await fetchTasks();
     } catch (e) {
       console.error(e);
     }
@@ -62,7 +62,7 @@ export default function Tasks() {
   const handleDelete = async (id: number) => {
     try {
       await fetch(apiUrl(`/api/tasks/${id}`), { method: 'DELETE' });
-      fetchTasks();
+      await fetchTasks();
     } catch (e) {
       console.error(e);
     }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Compass, Download, Save, ServerCog, Shield, Sparkles, Gauge, KeyRound } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 import { DEFAULT_EMBEDDING_MODEL, DEFAULT_LLM_MODEL, getActiveModel } from '../lib/models';
@@ -278,13 +278,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function ToggleRow({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const inputId = useId();
   return (
-    <label style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: 12, borderRadius: 'var(--radius-lg)', background: 'var(--surface-container-low)' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: 12, borderRadius: 'var(--radius-lg)', background: 'var(--surface-container-low)' }}>
       <div>
-        <div style={{ fontWeight: 600 }}>{label}</div>
+        <label htmlFor={inputId} style={{ fontWeight: 600, display: 'block', cursor: 'pointer' }}>{label}</label>
         <div style={{ color: 'var(--on-surface-dim)', fontSize: '0.8rem' }}>{description}</div>
       </div>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-    </label>
+      <input id={inputId} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </div>
   );
 }

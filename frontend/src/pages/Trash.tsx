@@ -15,7 +15,7 @@ export default function Trash() {
   const [trashedNotes, setTrashedNotes] = useState<Note[]>([]);
 
   useEffect(() => {
-    fetchTrashedNotes();
+    void fetchTrashedNotes();
   }, []);
 
   const fetchTrashedNotes = async () => {
@@ -32,7 +32,7 @@ export default function Trash() {
     try {
       const res = await fetch(apiUrl(`/api/notes/${id}/restore`), { method: 'POST' });
       if (res.ok) {
-        fetchTrashedNotes();
+        await fetchTrashedNotes();
       }
     } catch (e) {
       console.error(e);
@@ -44,7 +44,7 @@ export default function Trash() {
     try {
       const res = await fetch(apiUrl(`/api/notes/${id}/permanent`), { method: 'DELETE' });
       if (res.ok) {
-        fetchTrashedNotes();
+        await fetchTrashedNotes();
       }
     } catch (e) {
       console.error(e);
@@ -56,7 +56,7 @@ export default function Trash() {
     for (const note of trashedNotes) {
       await fetch(apiUrl(`/api/notes/${note.id}/permanent`), { method: 'DELETE' });
     }
-    fetchTrashedNotes();
+    await fetchTrashedNotes();
   };
 
   return (

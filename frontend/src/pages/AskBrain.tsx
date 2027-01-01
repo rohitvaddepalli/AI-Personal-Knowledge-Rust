@@ -39,17 +39,28 @@ function ConfirmDialog({
 }) {
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Confirm action"
       style={{
         position: 'fixed', inset: 0, zIndex: 200,
-        background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
-      onClick={onCancel}
     >
+      <button
+        type="button"
+        aria-label="Close confirmation dialog"
+        onClick={onCancel}
+        style={{
+          position: 'fixed', inset: 0, width: '100%', height: '100%',
+          border: 'none', padding: 0,
+          background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)',
+        }}
+      />
       <div
         className="animate-slide-up"
-        onClick={(e) => e.stopPropagation()}
         style={{
+          position: 'relative', zIndex: 1,
           background: 'var(--surface-container)', borderRadius: 'var(--radius-xl)',
           padding: 28, maxWidth: 400, width: '90%',
           border: '1px solid var(--outline)',
@@ -84,19 +95,36 @@ function RenameDialog({
   onCancel: () => void;
 }) {
   const [value, setValue] = useState(defaultValue);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Rename chat"
       style={{
         position: 'fixed', inset: 0, zIndex: 200,
-        background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
-      onClick={onCancel}
     >
+      <button
+        type="button"
+        aria-label="Close rename dialog"
+        onClick={onCancel}
+        style={{
+          position: 'fixed', inset: 0, width: '100%', height: '100%',
+          border: 'none', padding: 0,
+          background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)',
+        }}
+      />
       <div
         className="animate-slide-up"
-        onClick={(e) => e.stopPropagation()}
         style={{
+          position: 'relative', zIndex: 1,
           background: 'var(--surface-container)', borderRadius: 'var(--radius-xl)',
           padding: 28, maxWidth: 400, width: '90%',
           border: '1px solid var(--outline)',
@@ -106,8 +134,8 @@ function RenameDialog({
           Rename chat
         </p>
         <input
+          ref={inputRef}
           className="input"
-          autoFocus
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') onConfirm(value); if (e.key === 'Escape') onCancel(); }}
@@ -466,7 +494,7 @@ export default function AskBrain() {
               tabIndex={0}
               aria-current={sessionId === s.id ? 'true' : undefined}
               onClick={() => loadSession(s.id)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); loadSession(s.id); } }}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void loadSession(s.id); } }}
               style={{
                 padding: '8px 10px', borderRadius: 'var(--radius-md)',
                 cursor: 'pointer', fontSize: '0.75rem',
@@ -820,7 +848,7 @@ export default function AskBrain() {
               ref={textareaRef}
               value={question}
               onChange={handleInputChange}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAsk(); } }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleAsk(); } }}
               placeholder={
                 retrievalMode === 'search_only'
                   ? 'Search your notes...'

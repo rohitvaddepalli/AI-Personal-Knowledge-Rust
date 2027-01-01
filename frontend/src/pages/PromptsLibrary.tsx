@@ -237,7 +237,7 @@ function RunModal({
             <Play size={14} /> {loading ? 'Running...' : 'Run with AI'}
           </button>
           <button
-            onClick={() => { navigator.clipboard.writeText(filled); }}
+            onClick={() => { void navigator.clipboard.writeText(filled).catch(console.error); }}
             style={{ background: 'var(--bg-highlight)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.5rem 1rem', cursor: 'pointer', color: 'var(--text-muted)', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
           >
             <Copy size={14} /> Copy Filled Prompt
@@ -345,9 +345,15 @@ export default function PromptsLibrary() {
   }, []);
 
   const copyPrompt = useCallback((content: string) => {
-    navigator.clipboard.writeText(content);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    navigator.clipboard.writeText(content).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      },
+      (err) => {
+        console.error('Failed to copy prompt:', err);
+      },
+    );
   }, []);
 
   const runPrompt = useCallback((prompt: Prompt) => {

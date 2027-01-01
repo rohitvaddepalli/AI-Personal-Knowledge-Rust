@@ -42,7 +42,7 @@ function formatDateLabel(): string {
 function timeAgo(dateStr?: string): string {
   if (!dateStr) return '';
   const date = new Date(dateStr);
-  if (isNaN(date.getTime())) return '';
+  if (Number.isNaN(date.getTime())) return '';
   const diff = Date.now() - date.getTime();
   if (diff <= 0) return 'now';
   const mins = Math.floor(diff / 60000);
@@ -71,8 +71,8 @@ export default function Dashboard() {
   const dateLabel = useMemo(() => formatDateLabel(), []);
 
   useEffect(() => {
-    fetchInsights();
-    fetchRecentNotes();
+    void fetchInsights();
+    void fetchRecentNotes();
     fetch(apiUrl('/api/inbox/stats'))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d) setTodayStats(d); })
@@ -122,7 +122,7 @@ export default function Dashboard() {
   const dismissInsight = async (id: number) => {
     try {
       await fetch(apiUrl(`/api/insights/${id}`), { method: 'DELETE' });
-      fetchInsights();
+      await fetchInsights();
     } catch (e) {
       console.error(e);
     }
@@ -318,7 +318,7 @@ export default function Dashboard() {
           <button
             type="button"
             className="btn-ghost"
-            onClick={() => { fetchInsights(); fetchRecentNotes(); }}
+            onClick={() => { void fetchInsights(); void fetchRecentNotes(); }}
             style={{ fontSize: '0.75rem', flexShrink: 0 }}
           >
             Retry

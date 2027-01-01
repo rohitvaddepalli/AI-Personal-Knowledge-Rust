@@ -43,13 +43,13 @@ export default function PluginsPage() {
     }
   };
 
-  useEffect(() => { fetchPlugins(); }, []);
+  useEffect(() => { void fetchPlugins(); }, []);
 
   const togglePlugin = async (plugin: Plugin) => {
     const endpoint = plugin.enabled ? 'disable' : 'enable';
     try {
       await fetch(apiUrl(`/api/plugins/${plugin.id}/${endpoint}`), { method: 'POST' });
-      fetchPlugins();
+      await fetchPlugins();
     } catch (e) {
       console.error(e);
     }

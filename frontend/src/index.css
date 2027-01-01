@@ -820,6 +820,10 @@ a:hover {
     display: block;
     position: fixed;
     inset: 0;
+    width: 100%;
+    height: 100%;
+    border: none;
+    padding: 0;
     z-index: 45;
     background: rgba(0, 0, 0, 0.55);
     backdrop-filter: blur(4px);
