@@ -8,7 +8,7 @@ import App from '../App';
 import { MarkdownPreview } from '../components/Markdown';
 import { DesktopRuntimeProvider } from '../context/DesktopRuntimeContext';
 import { DownloadProvider } from '../context/DownloadContext';
-import { getApiToken, installApiFetchShim, setApiToken } from '../lib/api';
+import { getApiToken, installApiFetchShim, sanitizeApiToken, setApiToken } from '../lib/api';
 import { sanitizeUrl } from '../lib/sanitize';
 import FlashcardsPage from '../pages/FlashcardsPage';
 import NoteDetail from '../pages/NoteDetail';
@@ -526,5 +526,22 @@ describe('Security fixes — API key session handling and 401 notification', () 
       title: 'Unsaved Draft Title',
       content: 'Original content',
     });
+  });
+
+  it('sanitizeApiToken and setApiToken reject unsafe characters without writing sessionStorage', () => {
+    setApiToken('initial-safe-token');
+    expect(sessionStorage.getItem('sb_api_token')).toBe('initial-safe-token');
+
+    expect(sanitizeApiToken('<script>alert(1)</script>')).toBeNull();
+    expect(sanitizeApiToken('token with spaces')).toBeNull();
+    expect(sanitizeApiToken('token\nnewline')).toBeNull();
+
+    setApiToken('<script>alert(1)</script>');
+    expect(getApiToken()).toBeNull();
+    expect(sessionStorage.getItem('sb_api_token')).toBeNull();
+
+    setApiToken('safe.token_1+2/3=4~-abc', { persist: false });
+    expect(getApiToken()).toBe('safe.token_1+2/3=4~-abc');
+    expect(sessionStorage.getItem('sb_api_token')).toBeNull();
   });
 });

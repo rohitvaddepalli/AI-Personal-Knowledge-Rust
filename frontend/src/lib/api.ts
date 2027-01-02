@@ -1,15 +1,24 @@
 const SESSION_API_TOKEN_KEY = 'sb_api_token';
+const SAFE_API_TOKEN_RE = /^[A-Za-z0-9._~+/=-]{1,512}$/;
+
+export function sanitizeApiToken(token: string | null | undefined): string | null {
+  if (typeof token !== 'string') {
+    return null;
+  }
+  const trimmed = token.trim();
+  if (!SAFE_API_TOKEN_RE.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
 
 function readInitialApiToken(): string | null {
-  const envToken = (import.meta as any).env?.VITE_API_KEY;
-  if (typeof envToken === 'string' && envToken.trim()) {
-    return envToken.trim();
+  const envToken = sanitizeApiToken((import.meta as any).env?.VITE_API_KEY);
+  if (envToken) {
+    return envToken;
   }
   if (typeof sessionStorage !== 'undefined') {
-    const stored = sessionStorage.getItem(SESSION_API_TOKEN_KEY);
-    if (stored && stored.trim()) {
-      return stored.trim();
-    }
+    return sanitizeApiToken(sessionStorage.getItem(SESSION_API_TOKEN_KEY));
   }
   return null;
 }
@@ -38,15 +47,18 @@ export function getApiToken(): string | null {
   return apiToken;
 }
 
-export function setApiToken(token: string | null): void {
-  const normalized = token && token.trim() ? token.trim() : null;
-  if (normalized !== apiToken) {
+export function setApiToken(token: string | null, options?: { persist?: boolean }): void {
+  const sanitized = sanitizeApiToken(token);
+  if (sanitized !== apiToken) {
     tokenGeneration += 1;
   }
-  apiToken = normalized;
+  apiToken = sanitized;
   if (!isDesktopRuntime() && typeof sessionStorage !== 'undefined') {
-    if (normalized) {
-      sessionStorage.setItem(SESSION_API_TOKEN_KEY, normalized);
+    if (options?.persist === false) {
+      return;
+    }
+    if (sanitized && SAFE_API_TOKEN_RE.test(sanitized)) {
+      sessionStorage.setItem(SESSION_API_TOKEN_KEY, sanitized);
     } else {
       sessionStorage.removeItem(SESSION_API_TOKEN_KEY);
     }

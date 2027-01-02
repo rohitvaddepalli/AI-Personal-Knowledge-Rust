@@ -17,7 +17,7 @@ import OnboardingTour from './components/OnboardingTour';
 import FileUploadModal from './components/FileUploadModal';
 import ResourceMonitorWidget from './components/ResourceMonitorWidget';
 import { UIProvider } from './context/UIContext';
-import { setApiToken } from './lib/api';
+import { sanitizeApiToken, setApiToken } from './lib/api';
 import './index.css';
 
 const Dashboard        = lazy(() => import('./pages/Dashboard'));
@@ -240,12 +240,16 @@ function AppContent() {
 
   const submitApiKey = async (event: React.FormEvent) => {
     event.preventDefault();
-    const trimmed = apiKeyInput.trim();
-    if (!trimmed) return;
+    const sanitized = sanitizeApiToken(apiKeyInput);
+    if (!sanitized) {
+      setAuthError('Invalid API key format.');
+      return;
+    }
     setAuthError(null);
-    setApiToken(trimmed);
+    setApiToken(sanitized, { persist: false });
     try {
       await refreshStatus();
+      setApiToken(sanitized);
       setAuthRequired(false);
       setApiKeyInput('');
       window.dispatchEvent(new CustomEvent('sb:auth-unlocked'));
