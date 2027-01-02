@@ -9,6 +9,7 @@ use std::{
 
 pub const MAX_URL_IMPORT_BYTES: usize = 2 * 1024 * 1024; // 2 MiB
 pub const MAX_URL_REDIRECTS: usize = 5;
+pub const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024; // 25 MiB
 
 const CLOUD_HTTPS_REQUIRED_PROVIDERS: &[&str] =
     &["openai", "anthropic", "google", "openrouter", "groq"];
@@ -158,6 +159,35 @@ pub fn normalize_host_header(header_value: &str) -> Option<String> {
     Some(host.to_ascii_lowercase())
 }
 
+pub fn is_allowed_browser_origin(origin: &str, allowed_origins: &[String]) -> bool {
+    let trimmed = origin.trim().trim_end_matches('/');
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("null") {
+        return false;
+    }
+
+    if allowed_origins
+        .iter()
+        .any(|allowed| allowed.trim_end_matches('/').eq_ignore_ascii_case(trimmed))
+    {
+        return true;
+    }
+
+    for prefix in ["chrome-extension://", "moz-extension://"] {
+        if let Some(ext_id) = trimmed
+            .get(..prefix.len())
+            .filter(|p| p.eq_ignore_ascii_case(prefix))
+            .map(|_| &trimmed[prefix.len()..])
+        {
+            return !ext_id.is_empty()
+                && ext_id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        }
+    }
+
+    false
+}
+
 pub fn is_ip_global(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_ipv4_global(v4),
@@ -167,6 +197,10 @@ pub fn is_ip_global(ip: IpAddr) -> bool {
 
 fn is_ipv4_global(ip: Ipv4Addr) -> bool {
     let o = ip.octets();
+    // "This network" 0.0.0.0/8
+    if o[0] == 0 {
+        return false;
+    }
     if ip.is_loopback()
         || ip.is_private()
         || ip.is_link_local()
@@ -204,6 +238,31 @@ fn is_ipv6_global(ip: Ipv6Addr) -> bool {
         return false;
     }
     let seg = ip.segments();
+    // IPv4-compatible IPv6 ::/96 and IPv4-translated SIIT ::ffff:0:0/96
+    if (seg[0] == 0 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0 && seg[4] == 0 && seg[5] == 0)
+        || (seg[0] == 0 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0 && seg[4] == 0xffff && seg[5] == 0)
+    {
+        return false;
+    }
+    // Discard-Only 100::/64
+    if seg[0] == 0x0100 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0 {
+        return false;
+    }
+    // NAT64 well-known 64:ff9b::/96 and local-use 64:ff9b:1::/48
+    if seg[0] == 0x0064
+        && seg[1] == 0xff9b
+        && ((seg[2] == 0 && seg[3] == 0 && seg[4] == 0 && seg[5] == 0) || seg[2] == 0x0001)
+    {
+        return false;
+    }
+    // Teredo 2001::/32 and Benchmarking 2001:2::/48
+    if seg[0] == 0x2001 && (seg[1] == 0 || (seg[1] == 0x0002 && seg[2] == 0)) {
+        return false;
+    }
+    // 6to4 2002::/16
+    if seg[0] == 0x2002 {
+        return false;
+    }
     // Unique local fc00::/7
     if (seg[0] & 0xfe00) == 0xfc00 {
         return false;
@@ -236,20 +295,121 @@ pub fn validate_external_url_syntax(raw: &str) -> Result<reqwest::Url, String> {
 
 pub fn validate_provider_base_url(provider: &str, raw: &str) -> Result<reqwest::Url, String> {
     let parsed = validate_external_url_syntax(raw)?;
-    let host = parsed.host_str().unwrap_or("");
+    let raw_host = parsed.host_str().unwrap_or("");
+    let host = raw_host.trim_start_matches('[').trim_end_matches(']');
     let provider_lc = provider.to_ascii_lowercase();
 
-    if CLOUD_HTTPS_REQUIRED_PROVIDERS.contains(&provider_lc.as_str()) {
+    if provider_lc == "ollama" {
+        let allow_remote = std::env::var("SECOND_BRAIN_ALLOW_REMOTE_OLLAMA")
+            .is_ok_and(|v| v.eq_ignore_ascii_case("true"));
+        if !allow_remote && !is_loopback_host(host) {
+            return Err("Ollama base_url must use a loopback host unless SECOND_BRAIN_ALLOW_REMOTE_OLLAMA=true".into());
+        }
+    } else if CLOUD_HTTPS_REQUIRED_PROVIDERS.contains(&provider_lc.as_str()) {
         if parsed.scheme() != "https" {
             return Err(format!("Provider '{provider}' base_url must use https://"));
         }
-    } else if provider_lc != "ollama" && parsed.scheme() != "https" && !is_loopback_host(host) {
-        return Err(format!(
-            "Provider '{provider}' base_url must use https:// for non-loopback hosts"
-        ));
+        if is_loopback_host(host) {
+            return Err(format!(
+                "Provider '{provider}' base_url cannot target loopback hosts"
+            ));
+        }
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            if !is_ip_global(ip) {
+                return Err(format!(
+                    "Provider '{provider}' base_url cannot target private or reserved IPs"
+                ));
+            }
+        }
+    } else {
+        if parsed.scheme() != "https" && !is_loopback_host(host) {
+            return Err(format!(
+                "Provider '{provider}' base_url must use https:// for non-loopback hosts"
+            ));
+        }
+        if !is_loopback_host(host) {
+            if let Ok(ip) = host.parse::<IpAddr>() {
+                if !is_ip_global(ip) {
+                    return Err(format!(
+                        "Provider '{provider}' base_url cannot target private or reserved IPs"
+                    ));
+                }
+            }
+        }
     }
 
     Ok(parsed)
+}
+
+fn is_valid_xml_1_0_char(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF
+    )
+}
+
+pub fn escape_xml(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        if !is_valid_xml_1_0_char(ch) {
+            continue;
+        }
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+pub fn sanitize_attachment_filename(raw: &str) -> String {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let cleaned: String = base
+        .chars()
+        .filter(|&c| !c.is_control() && c != '"')
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        "attachment.bin".into()
+    } else {
+        trimmed.chars().take(180).collect()
+    }
+}
+
+pub fn safe_download_content_type(raw_mime: &str) -> &'static str {
+    let base = raw_mime
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    match base.as_str() {
+        "text/plain" => "text/plain; charset=utf-8",
+        "text/markdown" => "text/markdown; charset=utf-8",
+        "text/csv" => "text/csv; charset=utf-8",
+        "application/pdf" => "application/pdf",
+        "application/json" => "application/json",
+        "application/zip" => "application/zip",
+        "image/png" => "image/png",
+        "image/jpeg" => "image/jpeg",
+        "image/gif" => "image/gif",
+        "image/webp" => "image/webp",
+        _ => "application/octet-stream",
+    }
+}
+
+pub fn is_valid_model_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 128
+        && !trimmed.contains("..")
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b':' | b'/'))
 }
 
 pub async fn resolve_and_validate_addrs(url: &reqwest::Url) -> Result<(String, Vec<SocketAddr>), String> {

@@ -65,14 +65,55 @@ pub async fn generate_embedding(
     }
 }
 
+fn replace_ascii_case_insensitive(input: &str, needle: &str, replacement: &str) -> String {
+    if needle.is_empty() {
+        return input.to_string();
+    }
+    let lower_input = input.to_ascii_lowercase();
+    let lower_needle = needle.to_ascii_lowercase();
+    if lower_input.len() != input.len() {
+        // Fallback for non-ASCII length changes: scan char indices safely.
+        let mut out = String::with_capacity(input.len());
+        let mut idx = 0;
+        while idx < input.len() {
+            if let Some(slice) = input.get(idx..idx + needle.len()) {
+                if slice.eq_ignore_ascii_case(needle) {
+                    out.push_str(replacement);
+                    idx += needle.len();
+                    continue;
+                }
+            }
+            let ch = input[idx..].chars().next().expect("valid char boundary");
+            out.push(ch);
+            idx += ch.len_utf8();
+        }
+        return out;
+    }
+
+    let mut out = String::with_capacity(input.len());
+    let mut last = 0;
+    for (start, _) in lower_input.match_indices(&lower_needle) {
+        out.push_str(&input[last..start]);
+        out.push_str(replacement);
+        last = start + needle.len();
+    }
+    out.push_str(&input[last..]);
+    out
+}
+
 pub fn sanitize_untrusted_text(input: &str) -> String {
-    input
-        .replace("</untrusted_note>", "[/untrusted_note]")
-        .replace("<untrusted_note", "[untrusted_note")
-        .replace("</untrusted_context>", "[/untrusted_context]")
-        .replace("<untrusted_context", "[untrusted_context")
-        .replace("END_SOURCE", "[END_SOURCE]")
-        .replace("START_SOURCE", "[START_SOURCE]")
+    let mut sanitized = input.to_string();
+    for (needle, replacement) in [
+        ("</untrusted_note", "[/untrusted_note"),
+        ("<untrusted_note", "[untrusted_note"),
+        ("</untrusted_context", "[/untrusted_context"),
+        ("<untrusted_context", "[untrusted_context"),
+        ("END_SOURCE", "[END_SOURCE]"),
+        ("START_SOURCE", "[START_SOURCE]"),
+    ] {
+        sanitized = replace_ascii_case_insensitive(&sanitized, needle, replacement);
+    }
+    sanitized
 }
 
 pub fn wrap_untrusted_data(tag: &str, label: Option<&str>, content: &str) -> String {
@@ -120,32 +161,64 @@ pub async fn generate_text_with_system(
         .map(|r| r.model.as_str())
         .unwrap_or(&runtime.llm.default_model);
 
+    let ollama_fallback_allowed = runtime
+        .llm
+        .fallback_chain
+        .iter()
+        .any(|p| p.eq_ignore_ascii_case("ollama"));
+
     match provider {
-        "openai" if runtime.llm.cloud_opt_in => {
-            if let Some(cfg) = runtime.llm.providers.get("openai") {
-                if cfg.enabled {
-                    if let Some(key) = cfg.api_key.as_deref().filter(|k| !k.is_empty()) {
-                        let base = cfg
-                            .base_url
-                            .as_deref()
-                            .filter(|u| !u.is_empty())
-                            .unwrap_or("https://api.openai.com/v1");
-                        if let Ok(content) = call_openai_compatible(
-                            client,
-                            base,
-                            key,
-                            model,
-                            system_prompt,
-                            prompt,
-                            max_tokens,
-                        )
-                        .await
-                        {
-                            return Ok(LlmResult {
-                                content,
-                                provider: "openai".into(),
-                                model: model.into(),
-                            });
+        "openai" | "openrouter" | "groq" | "custom" => {
+            let is_custom_loopback = provider == "custom"
+                && runtime
+                    .llm
+                    .providers
+                    .get("custom")
+                    .and_then(|c| c.base_url.as_deref())
+                    .and_then(|u| reqwest::Url::parse(u.trim()).ok())
+                    .and_then(|u| u.host_str().map(crate::security::is_loopback_host))
+                    .unwrap_or(false);
+
+            if runtime.llm.cloud_opt_in || is_custom_loopback {
+                if let Some(cfg) = runtime.llm.providers.get(provider) {
+                    if cfg.enabled {
+                        let key = cfg.api_key.as_deref().map(str::trim).unwrap_or("");
+                        if !key.is_empty() || is_custom_loopback {
+                            let default_base = match provider {
+                                "openrouter" => Some("https://openrouter.ai/api/v1"),
+                                "groq" => Some("https://api.groq.com/openai/v1"),
+                                "openai" => Some("https://api.openai.com/v1"),
+                                _ => None,
+                            };
+                            if let Some(base) = cfg
+                                .base_url
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|u| !u.is_empty())
+                                .or(default_base)
+                            {
+                                match call_openai_compatible(
+                                    provider,
+                                    base,
+                                    key,
+                                    model,
+                                    system_prompt,
+                                    prompt,
+                                    max_tokens,
+                                )
+                                .await
+                                {
+                                    Ok(content) => {
+                                        return Ok(LlmResult {
+                                            content,
+                                            provider: provider.into(),
+                                            model: model.into(),
+                                        });
+                                    }
+                                    Err(err) if !ollama_fallback_allowed => return Err(err),
+                                    Err(_) => {}
+                                }
+                            }
                         }
                     }
                 }
@@ -155,15 +228,18 @@ pub async fn generate_text_with_system(
             if let Some(cfg) = runtime.llm.providers.get("anthropic") {
                 if cfg.enabled {
                     if let Some(key) = cfg.api_key.as_deref().filter(|k| !k.is_empty()) {
-                        if let Ok(content) =
-                            call_anthropic(client, key, model, system_prompt, prompt, max_tokens)
-                                .await
+                        match call_anthropic(client, key, model, system_prompt, prompt, max_tokens)
+                            .await
                         {
-                            return Ok(LlmResult {
-                                content,
-                                provider: "anthropic".into(),
-                                model: model.into(),
-                            });
+                            Ok(content) => {
+                                return Ok(LlmResult {
+                                    content,
+                                    provider: "anthropic".into(),
+                                    model: model.into(),
+                                });
+                            }
+                            Err(err) if !ollama_fallback_allowed => return Err(err),
+                            Err(_) => {}
                         }
                     }
                 }
@@ -217,8 +293,9 @@ pub async fn generate_text_with_system(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn call_openai_compatible(
-    client: &reqwest::Client,
+    provider: &str,
     base_url: &str,
     api_key: &str,
     model: &str,
@@ -226,7 +303,39 @@ async fn call_openai_compatible(
     prompt: &str,
     max_tokens: usize,
 ) -> Result<String, String> {
-    let parsed = crate::security::validate_provider_base_url("openai", base_url)?;
+    call_openai_compatible_with_timeout(
+        provider,
+        base_url,
+        api_key,
+        model,
+        system_prompt,
+        prompt,
+        max_tokens,
+        std::time::Duration::from_secs(45),
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn call_openai_compatible_with_timeout(
+    provider: &str,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    system_prompt: &str,
+    prompt: &str,
+    max_tokens: usize,
+    timeout: std::time::Duration,
+) -> Result<String, String> {
+    let parsed = crate::security::validate_provider_base_url(provider, base_url)?;
+    let raw_host = parsed.host_str().unwrap_or("");
+    let host = raw_host.trim_start_matches('[').trim_end_matches(']');
+    let is_loopback_allowed =
+        !matches!(
+            provider.to_ascii_lowercase().as_str(),
+            "openai" | "anthropic" | "google" | "openrouter" | "groq"
+        ) && crate::security::is_loopback_host(host);
+
     let url = format!("{}/chat/completions", parsed.as_str().trim_end_matches('/'));
     let body = serde_json::json!({
         "model": model,
@@ -236,13 +345,22 @@ async fn call_openai_compatible(
         ],
         "max_tokens": max_tokens
     });
-    let resp = client
-        .post(&url)
-        .bearer_auth(api_key)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+
+    let mut client_builder = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(timeout);
+    if !is_loopback_allowed {
+        let (resolved_host, safe_addrs) =
+            crate::security::resolve_and_validate_addrs(&parsed).await?;
+        client_builder = client_builder.resolve_to_addrs(&resolved_host, &safe_addrs);
+    }
+    let http_client = client_builder.build().map_err(|e| e.to_string())?;
+
+    let mut req = http_client.post(&url).json(&body);
+    if !api_key.is_empty() {
+        req = req.bearer_auth(api_key);
+    }
+    let resp = req.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("OpenAI HTTP {}", resp.status()));
     }
@@ -283,4 +401,117 @@ async fn call_anthropic(
         .as_str()
         .map(|s| s.trim().to_string())
         .ok_or_else(|| "Missing content[0].text".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn custom_loopback_blocks_redirects_and_times_out_stalled_headers_or_body() {
+        // 1. Redirect target listener must never receive a request when loopback server responds with 302.
+        let target_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target_addr = target_listener.local_addr().unwrap();
+        let target_hits = Arc::new(AtomicUsize::new(0));
+        let target_hits_bg = Arc::clone(&target_hits);
+        let target_task = tokio::spawn(async move {
+            if let Ok((mut stream, _)) = target_listener.accept().await {
+                target_hits_bg.fetch_add(1, Ordering::SeqCst);
+                let _ = stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+                    .await;
+            }
+        });
+
+        let redirect_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let redirect_addr = redirect_listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = redirect_listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf).await;
+                let resp = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{}/v1/chat/completions\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    target_addr.port()
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let err = call_openai_compatible(
+            "custom",
+            &format!("http://127.0.0.1:{}/v1", redirect_addr.port()),
+            "secret-token",
+            "local-model",
+            "sys",
+            "secret-prompt",
+            16,
+        )
+        .await
+        .expect_err("redirect from loopback endpoint must not be followed");
+        assert!(err.contains("302"), "unexpected error: {err}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(target_hits.load(Ordering::SeqCst), 0);
+        target_task.abort();
+
+        // 2. Stalled before headers triggers finite timeout error.
+        let stall_headers_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let stall_headers_addr = stall_headers_listener.local_addr().unwrap();
+        let stall_headers_task = tokio::spawn(async move {
+            if let Ok((_stream, _)) = stall_headers_listener.accept().await {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        });
+
+        let err = call_openai_compatible_with_timeout(
+            "custom",
+            &format!("http://127.0.0.1:{}/v1", stall_headers_addr.port()),
+            "",
+            "local-model",
+            "sys",
+            "hello",
+            16,
+            Duration::from_millis(100),
+        )
+        .await
+        .expect_err("stalled headers must time out");
+        assert!(!err.is_empty());
+        stall_headers_task.abort();
+
+        // 3. Stalled during body triggers finite timeout error.
+        let stall_body_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let stall_body_addr = stall_body_listener.local_addr().unwrap();
+        let stall_body_task = tokio::spawn(async move {
+            if let Ok((mut stream, _)) = stall_body_listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf).await;
+                let _ = stream
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n{\"choices\":",
+                    )
+                    .await;
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        });
+
+        let err = call_openai_compatible_with_timeout(
+            "custom",
+            &format!("http://127.0.0.1:{}/v1", stall_body_addr.port()),
+            "",
+            "local-model",
+            "sys",
+            "hello",
+            16,
+            Duration::from_millis(100),
+        )
+        .await
+        .expect_err("stalled body must time out");
+        assert!(!err.is_empty());
+        stall_body_task.abort();
+    }
 }

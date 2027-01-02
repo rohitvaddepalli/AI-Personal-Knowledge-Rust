@@ -10,6 +10,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Suggestion from '@tiptap/suggestion';
 import { useEffect, useCallback, forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import tippy from 'tippy.js';
+import { sanitizeUrl } from '../../lib/sanitize';
 import './styles.css';
 
 export interface BlockEditorProps {
@@ -117,7 +118,10 @@ const getCommandItems = () => [
       editor.chain().focus().deleteRange(range).run();
       const url = window.prompt('Enter image URL:');
       if (url) {
-        editor.chain().focus().setImage({ src: url }).run();
+        const safe = sanitizeUrl(url, { allowDataImage: true });
+        if (safe) {
+          editor.chain().focus().setImage({ src: safe }).run();
+        }
       }
     },
   },
@@ -305,12 +309,14 @@ export const BlockEditor = forwardRef<BlockEditorRef, BlockEditorProps>(
         Underline,
         Link.configure({
           openOnClick: false,
+          isAllowedUri: (url: string) => Boolean(sanitizeUrl(url)),
           HTMLAttributes: {
             class: 'text-blue-500 underline cursor-pointer',
           },
         }),
         Image.configure({
           inline: true,
+          allowBase64: true,
           HTMLAttributes: {
             class: 'max-w-full rounded-lg my-2',
           },
@@ -375,14 +381,19 @@ export const BlockEditor = forwardRef<BlockEditorRef, BlockEditorProps>(
         editor.chain().focus().extendMarkRange('link').unsetLink().run();
         return;
       }
-      editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+      const safe = sanitizeUrl(url);
+      if (!safe) return;
+      editor.chain().focus().extendMarkRange('link').setLink({ href: safe }).run();
     }, [editor]);
 
     const addImage = useCallback(() => {
       if (!editor) return;
       const url = window.prompt('Enter image URL:');
       if (url) {
-        editor.chain().focus().setImage({ src: url }).run();
+        const safe = sanitizeUrl(url, { allowDataImage: true });
+        if (safe) {
+          editor.chain().focus().setImage({ src: safe }).run();
+        }
       }
     }, [editor]);
 

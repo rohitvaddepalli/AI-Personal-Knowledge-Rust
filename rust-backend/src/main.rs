@@ -10,11 +10,26 @@ async fn main() {
         .parse()
         .expect("valid host:port");
 
-    if !addr.ip().is_loopback() && config.api_key.is_none() {
-        tracing::error!(
-            "Refusing to bind non-loopback address {addr} without SECOND_BRAIN_API_KEY configured."
+    if !addr.ip().is_loopback() {
+        match config.api_key.as_deref() {
+            None => {
+                tracing::error!(
+                    "Refusing to bind non-loopback address {addr} without SECOND_BRAIN_API_KEY configured."
+                );
+                std::process::exit(1);
+            }
+            Some(key) if key.len() < 16 => {
+                tracing::error!(
+                    "Refusing to bind non-loopback address {addr}: SECOND_BRAIN_API_KEY must be at least 16 characters."
+                );
+                std::process::exit(1);
+            }
+            Some(_) => {}
+        }
+    } else if config.api_key.is_none() {
+        tracing::warn!(
+            "Running on loopback {addr} without SECOND_BRAIN_API_KEY; set SECOND_BRAIN_API_KEY on shared machines."
         );
-        std::process::exit(1);
     }
 
     let state = AppState::new(config).expect("failed to initialize Second Brain state");

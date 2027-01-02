@@ -31,6 +31,7 @@ pub struct AppState {
     pub cpu_history: Arc<Mutex<VecDeque<f64>>>,
     pub ram_history: Arc<Mutex<VecDeque<f64>>>,
     pub jobs: Arc<RwLock<HashMap<String, IngestJob>>>,
+    pub webhooks_lock: Arc<Mutex<()>>,
     pub http: reqwest::Client,
     pub started_at: Instant,
     pub boot_duration_ms: f64,
@@ -81,6 +82,7 @@ impl AppState {
             cpu_history: Arc::new(Mutex::new(VecDeque::with_capacity(20))),
             ram_history: Arc::new(Mutex::new(VecDeque::with_capacity(20))),
             jobs: Arc::new(RwLock::new(HashMap::new())),
+            webhooks_lock: Arc::new(Mutex::new(())),
             http: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(60))
                 .build()?,

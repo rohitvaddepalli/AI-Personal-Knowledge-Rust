@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getActiveModel } from '../lib/models';
 import {
   Brain, Download, ChevronLeft,
   Check, X, RotateCcw, Sparkles, Edit2, Trash2, Eye,
   Loader2, Star, BookOpen,
 } from 'lucide-react';
-import { apiUrl } from '../lib/api';
+import { apiUrl, downloadApiFile } from '../lib/api';
 
 interface Flashcard {
   id: string;
@@ -51,19 +51,35 @@ export default function FlashcardsPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [editQ, setEditQ] = useState('');
   const [editA, setEditA] = useState('');
+  const reviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearReviewTimer = useCallback(() => {
+    if (reviewTimerRef.current !== null) {
+      clearTimeout(reviewTimerRef.current);
+      reviewTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearReviewTimer, [clearReviewTimer]);
 
   const loadAll = useCallback(async () => {
+    clearReviewTimer();
     setLoading(true);
     try {
       const [statsRes, dueRes] = await Promise.all([
-        fetch(apiUrl('/api/flashcards/stats')).then((r) => r.json()),
-        fetch(apiUrl('/api/flashcards/due')).then((r) => r.json()),
+        fetch(apiUrl('/api/flashcards/stats')).then((r) => (r.ok ? r.json() : null)),
+        fetch(apiUrl('/api/flashcards/due')).then((r) => (r.ok ? r.json() : [])),
       ]);
+      clearReviewTimer();
+      setReviewIdx(0);
+      setRevealed(false);
+      setReviewDone(false);
+      setRating(null);
       setStats(statsRes);
       setDueCards(Array.isArray(dueRes) ? dueRes : []);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
-  }, []);
+  }, [clearReviewTimer]);
 
   const loadNotes = useCallback(async () => {
     try {
@@ -75,6 +91,15 @@ export default function FlashcardsPage() {
   }, []);
 
   useEffect(() => { loadAll(); loadNotes(); }, [loadAll, loadNotes]);
+
+  useEffect(() => {
+    const onUnlocked = () => {
+      void loadAll();
+      void loadNotes();
+    };
+    window.addEventListener('sb:auth-unlocked', onUnlocked);
+    return () => window.removeEventListener('sb:auth-unlocked', onUnlocked);
+  }, [loadAll, loadNotes]);
 
   const handleGenerate = async () => {
     if (!genNoteId) return;
@@ -96,6 +121,7 @@ export default function FlashcardsPage() {
   };
 
   const startReview = () => {
+    clearReviewTimer();
     setView('review');
     setReviewIdx(0);
     setRevealed(false);
@@ -114,7 +140,9 @@ export default function FlashcardsPage() {
         body: JSON.stringify({ quality }),
       });
     } catch { /* non-blocking */ }
-    setTimeout(() => {
+    clearReviewTimer();
+    reviewTimerRef.current = setTimeout(() => {
+      reviewTimerRef.current = null;
       const next = reviewIdx + 1;
       if (next >= dueCards.length) {
         setReviewDone(true);
@@ -149,7 +177,9 @@ export default function FlashcardsPage() {
   };
 
   const exportAnki = () => {
-    window.open(apiUrl('/api/flashcards/export/anki'), '_blank');
+    void downloadApiFile('/api/flashcards/export/anki', 'second_brain_anki.txt').catch((err) => {
+      alert(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    });
   };
 
   if (loading) {
@@ -162,7 +192,8 @@ export default function FlashcardsPage() {
   }
 
   if (view === 'review') {
-    if (reviewDone || dueCards.length === 0) {
+    const card = dueCards[reviewIdx];
+    if (reviewDone || dueCards.length === 0 || !card) {
       return (
         <div style={{ maxWidth: 520, margin: '60px auto', textAlign: 'center', padding: '0 24px' }}>
           <div style={{ fontSize: '4rem', marginBottom: 16 }}>🎉</div>
@@ -184,7 +215,6 @@ export default function FlashcardsPage() {
       );
     }
 
-    const card = dueCards[reviewIdx];
     const progress = ((reviewIdx) / dueCards.length) * 100;
 
     return (

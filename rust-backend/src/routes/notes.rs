@@ -6,7 +6,7 @@ use crate::{
 };
 use axum::{
     body::Body,
-    extract::{Multipart, Path, Query, State},
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, StatusCode},
     response::Response,
     routing::{delete, get, post},
@@ -47,7 +47,9 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/notes/:id/attachments",
-            get(list_attachments).post(upload_attachment),
+            get(list_attachments)
+                .post(upload_attachment)
+                .layer(DefaultBodyLimit::max(crate::security::MAX_UPLOAD_BYTES)),
         )
         .route(
             "/api/notes/:id/attachments/:att_id/download",
@@ -703,15 +705,30 @@ async fn upload_attachment(
     Path(note_id): Path<String>,
     mut multipart: Multipart,
 ) -> Result<Json<Value>, AppError> {
+    {
+        let conn = state.db.get()?;
+        let exists: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL",
+                params![note_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(AppError::not_found("Note not found"));
+        }
+    }
+
     if let Some(field) = multipart
         .next_field()
         .await
         .map_err(|e| AppError::bad_request(e.to_string()))?
     {
-        let orig_name = field
+        let raw_name = field
             .file_name()
             .map(|s| s.to_string())
             .unwrap_or_else(|| "attachment.bin".into());
+        let orig_name = crate::security::sanitize_attachment_filename(&raw_name);
         let mime = field
             .content_type()
             .map(|s| s.to_string())
@@ -720,26 +737,36 @@ async fn upload_attachment(
             .bytes()
             .await
             .map_err(|e| AppError::bad_request(e.to_string()))?;
+        if bytes.len() > crate::security::MAX_UPLOAD_BYTES {
+            return Err(AppError::bad_request("Attachment exceeds 25 MiB limit"));
+        }
 
         let att_id = Uuid::new_v4().to_string();
-        let stored_name = format!("{att_id}_{}", orig_name.replace(['/', '\\'], "_"));
+        let stored_name = format!("{att_id}_{orig_name}");
         let storage_path = state.config.attachments_dir.join(&stored_name);
         tokio::fs::write(&storage_path, &bytes).await?;
 
-        let conn = state.db.get()?;
-        conn.execute(
-            "INSERT INTO attachments (id, note_id, filename, original_filename, mime_type, file_size, storage_path)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                att_id,
-                note_id,
-                stored_name,
-                orig_name,
-                mime,
-                bytes.len() as i64,
-                storage_path.to_string_lossy().to_string()
-            ],
-        )?;
+        let insert_res = (|| -> Result<(), AppError> {
+            let conn = state.db.get()?;
+            conn.execute(
+                "INSERT INTO attachments (id, note_id, filename, original_filename, mime_type, file_size, storage_path)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    att_id,
+                    note_id,
+                    stored_name,
+                    orig_name,
+                    mime,
+                    bytes.len() as i64,
+                    storage_path.to_string_lossy().to_string()
+                ],
+            )?;
+            Ok(())
+        })();
+        if let Err(err) = insert_res {
+            let _ = tokio::fs::remove_file(&storage_path).await;
+            return Err(err);
+        }
 
         return Ok(Json(json!({
             "id": att_id,
@@ -768,12 +795,14 @@ async fn download_attachment(
         .ok_or_else(|| AppError::not_found("Attachment not found"))?;
 
     let data = tokio::fs::read(&path).await?;
+    let safe_name = crate::security::sanitize_attachment_filename(&orig);
+    let safe_mime = crate::security::safe_download_content_type(&mime);
     Response::builder()
         .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_TYPE, safe_mime)
         .header(
             header::CONTENT_DISPOSITION,
-            format!("attachment; filename=\"{orig}\""),
+            format!("attachment; filename=\"{safe_name}\""),
         )
         .body(Body::from(data))
         .map_err(|e| AppError::internal(e.to_string()))

@@ -63,13 +63,15 @@ impl IntoResponse for AppError {
 
 impl From<rusqlite::Error> for AppError {
     fn from(err: rusqlite::Error) -> Self {
-        Self::internal(err.to_string())
+        tracing::error!(error = %err, "Database error");
+        Self::internal("Internal database error")
     }
 }
 
 impl From<r2d2::Error> for AppError {
     fn from(err: r2d2::Error) -> Self {
-        Self::internal(err.to_string())
+        tracing::error!(error = %err, "Database pool error");
+        Self::internal("Internal database pool error")
     }
 }
 
@@ -81,6 +83,7 @@ impl From<serde_json::Error> for AppError {
 
 impl From<std::io::Error> for AppError {
     fn from(err: std::io::Error) -> Self {
-        Self::internal(err.to_string())
+        tracing::error!(error = %err, "I/O error");
+        Self::internal("Internal I/O error")
     }
 }

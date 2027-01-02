@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Compass, Download, Save, ServerCog, Shield, Sparkles, Gauge, KeyRound } from 'lucide-react';
-import { apiUrl } from '../lib/api';
+import { apiUrl, downloadApiFile } from '../lib/api';
 import { DEFAULT_EMBEDDING_MODEL, DEFAULT_LLM_MODEL, getActiveModel } from '../lib/models';
 import { RuntimeSettings, useDesktopRuntime } from '../context/DesktopRuntimeContext';
 import { useDownload } from '../context/DownloadContext';
@@ -13,6 +13,7 @@ export default function Settings() {
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [modelName, setModelName] = useState(DEFAULT_LLM_MODEL);
   const [saving, setSaving] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [draft, setDraft] = useState<RuntimeSettings | null>(null);
 
   useEffect(() => {
@@ -237,8 +238,30 @@ export default function Settings() {
             </button>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <a href={apiUrl('/api/export/all/zip')} className="btn" style={{ textDecoration: 'none' }}>Export All (ZIP)</a>
-            <a href={apiUrl('/api/export/vault/obsidian')} className="btn-secondary" style={{ textDecoration: 'none' }}>Obsidian Vault</a>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setExportError(null);
+                void downloadApiFile('/api/export/all/zip', 'second_brain_export.zip').catch((err) => {
+                  setExportError(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+                });
+              }}
+            >
+              Export All (ZIP)
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setExportError(null);
+                void downloadApiFile('/api/export/vault/obsidian', 'second_brain_obsidian.zip').catch((err) => {
+                  setExportError(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+                });
+              }}
+            >
+              Obsidian Vault
+            </button>
             <button
               type="button"
               className="btn-secondary"
@@ -247,6 +270,7 @@ export default function Settings() {
               <Compass size={14} /> Restart Guided Tour
             </button>
           </div>
+          {exportError && <div style={{ fontSize: '0.8rem', color: 'var(--error)' }}>{exportError}</div>}
         </div>
       </Section>
     </div>

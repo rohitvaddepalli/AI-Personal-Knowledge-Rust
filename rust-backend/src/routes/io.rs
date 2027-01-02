@@ -5,7 +5,7 @@ use crate::{
 };
 use axum::{
     body::Bytes,
-    extract::{Multipart, Path, Query, State},
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::Response,
     routing::{delete, get, post},
@@ -53,7 +53,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/interop/import/roam", post(import_markdown_files))
         // Import URL & Ingest
         .route("/api/import/url", post(import_url))
-        .route("/api/ingest/file", post(ingest_file))
+        .route(
+            "/api/ingest/file",
+            post(ingest_file).layer(DefaultBodyLimit::max(crate::security::MAX_UPLOAD_BYTES)),
+        )
         .route(
             "/api/ingest/jobs/:id",
             get(get_ingest_job).delete(delete_ingest_job),
@@ -510,14 +513,18 @@ async fn ingest_file(
         .await
         .map_err(|e| AppError::bad_request(e.to_string()))?
     {
-        let filename = field
+        let raw_filename = field
             .file_name()
             .map(|s| s.to_string())
             .unwrap_or_else(|| "upload.txt".into());
+        let filename = crate::security::sanitize_attachment_filename(&raw_filename);
         let bytes = field
             .bytes()
             .await
             .map_err(|e| AppError::bad_request(e.to_string()))?;
+        if bytes.len() > crate::security::MAX_UPLOAD_BYTES {
+            return Err(AppError::bad_request("Uploaded file exceeds 25 MiB limit"));
+        }
 
         let job_id = Uuid::new_v4().to_string();
         let note_id = Uuid::new_v4().to_string();
@@ -644,8 +651,11 @@ async fn garden_rss(State(state): State<AppState>) -> Result<Response, AppError>
         .filter_map(|r| r.ok())
     {
         let desc: String = content.chars().take(200).collect();
+        let safe_title = crate::security::escape_xml(&title);
+        let safe_id = crate::security::escape_xml(&id);
+        let safe_desc = crate::security::escape_xml(&desc);
         items.push_str(&format!(
-            "<item><title>{title}</title><guid>{id}</guid><description>{desc}</description></item>"
+            "<item><title>{safe_title}</title><guid>{safe_id}</guid><description>{safe_desc}</description></item>"
         ));
     }
     let rss = format!(
@@ -691,7 +701,11 @@ fn redact_webhook(entry: &Value) -> Value {
 }
 
 async fn list_webhooks(State(state): State<AppState>) -> Json<Vec<Value>> {
-    Json(load_webhooks(&state).iter().map(redact_webhook).collect())
+    let hooks = {
+        let _guard = state.webhooks_lock.lock().await;
+        load_webhooks(&state)
+    };
+    Json(hooks.iter().map(redact_webhook).collect())
 }
 
 #[derive(Deserialize)]
@@ -705,6 +719,7 @@ async fn register_webhook(
     State(state): State<AppState>,
     Json(req): Json<RegisterWebhookReq>,
 ) -> Result<Json<Value>, AppError> {
+    let _guard = state.webhooks_lock.lock().await;
     let mut hooks = load_webhooks(&state);
     let id = Uuid::new_v4().to_string();
     let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
@@ -744,6 +759,7 @@ async fn delete_webhook(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, AppError> {
+    let _guard = state.webhooks_lock.lock().await;
     let mut hooks = load_webhooks(&state);
     hooks.retain(|h| h["id"].as_str() != Some(id.as_str()));
     save_webhooks(&state, &hooks)?;
@@ -756,7 +772,10 @@ async fn ingest_webhook(
     headers: HeaderMap,
     raw_body: Bytes,
 ) -> Result<Json<Value>, AppError> {
-    let hooks = load_webhooks(&state);
+    let hooks = {
+        let _guard = state.webhooks_lock.lock().await;
+        load_webhooks(&state)
+    };
     let provided_hash = crate::security::sha256_hex(token.as_bytes());
 
     let mut matched: Option<Value> = None;

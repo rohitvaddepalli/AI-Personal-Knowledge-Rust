@@ -267,12 +267,20 @@ async fn pull_model(
     State(state): State<AppState>,
     Json(req): Json<PullModelReq>,
 ) -> Result<Json<Value>, AppError> {
+    if !crate::security::is_valid_model_name(&req.model) {
+        return Err(AppError::bad_request("Invalid model name"));
+    }
     let runtime = state.runtime.read().await.clone();
-    let url = format!("{}/api/pull", runtime.ollama_base_url.trim_end_matches('/'));
+    let base = crate::security::validate_provider_base_url("ollama", &runtime.ollama_base_url)
+        .map_err(|err| {
+            tracing::error!(error = %err, "Invalid configured ollama_base_url in pull_model");
+            AppError::internal("Configured Ollama base URL is invalid")
+        })?;
+    let url = format!("{}/api/pull", base.as_str().trim_end_matches('/'));
     let resp = state
         .http
         .post(&url)
-        .json(&json!({ "name": req.model, "stream": false }))
+        .json(&json!({ "name": req.model.trim(), "stream": false }))
         .send()
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;

@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen, PenTool, RefreshCw, LayoutTemplate, Network,
   Sparkles, Layers, CheckSquare, Trash2,
@@ -17,6 +17,7 @@ import OnboardingTour from './components/OnboardingTour';
 import FileUploadModal from './components/FileUploadModal';
 import ResourceMonitorWidget from './components/ResourceMonitorWidget';
 import { UIProvider } from './context/UIContext';
+import { setApiToken } from './lib/api';
 import './index.css';
 
 const Dashboard        = lazy(() => import('./pages/Dashboard'));
@@ -193,14 +194,22 @@ function NavItem({
 function AppContent() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { error, initializing, isDesktop, retryStartup } = useDesktopRuntime();
+  const { error, initializing, isDesktop, refreshStatus, retryStartup } = useDesktopRuntime();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
   const [inboxCount, setInboxCount] = useState(0);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const authDialogRef = useRef<HTMLDivElement>(null);
+  const apiKeyInputRef = useRef<HTMLInputElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasAuthOpenRef = useRef(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(
     () => (localStorage.getItem('nv_theme') as 'light' | 'dark') || 'dark'
   );
@@ -223,6 +232,87 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
+    if (isDesktop) return;
+    const onAuthRequired = () => setAuthRequired(true);
+    window.addEventListener('sb:auth-required', onAuthRequired);
+    return () => window.removeEventListener('sb:auth-required', onAuthRequired);
+  }, [isDesktop]);
+
+  const submitApiKey = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = apiKeyInput.trim();
+    if (!trimmed) return;
+    setAuthError(null);
+    setApiToken(trimmed);
+    try {
+      await refreshStatus();
+      setAuthRequired(false);
+      setApiKeyInput('');
+      window.dispatchEvent(new CustomEvent('sb:auth-unlocked'));
+    } catch {
+      setApiToken(null);
+      setAuthError('Invalid API key or backend unreachable.');
+    }
+  };
+
+  useEffect(() => {
+    const dialogOpen = authRequired && !isDesktop;
+    const shell = shellRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (shell) {
+      shell.inert = dialogOpen;
+    }
+
+    if (dialogOpen) {
+      if (!wasAuthOpenRef.current) {
+        previousFocusRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }
+      wasAuthOpenRef.current = true;
+      const frame = window.requestAnimationFrame(() => {
+        apiKeyInputRef.current?.focus();
+      });
+
+      const handleDialogKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setAuthRequired(false);
+          return;
+        }
+        if (e.key !== 'Tab' || !authDialogRef.current) {
+          return;
+        }
+        const focusable = Array.from(
+          authDialogRef.current.querySelectorAll<HTMLElement>(
+            'input:not(:disabled), button:not(:disabled), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      };
+
+      window.addEventListener('keydown', handleDialogKeyDown);
+      return () => {
+        window.cancelAnimationFrame(frame);
+        window.removeEventListener('keydown', handleDialogKeyDown);
+      };
+    }
+
+    if (wasAuthOpenRef.current) {
+      wasAuthOpenRef.current = false;
+      previousFocusRef.current?.focus();
+      previousFocusRef.current = null;
+    }
+  }, [authRequired, isDesktop]);
+
+  useEffect(() => {
     const done = localStorage.getItem('onboardingDone');
     if (!done) {
       const timer = setTimeout(() => setShowOnboarding(true), 800);
@@ -230,7 +320,7 @@ function AppContent() {
     }
   }, []);
 
-  useEffect(() => {
+  const refreshInboxCount = useCallback(() => {
     fetch('/api/inbox')
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => {
@@ -239,7 +329,16 @@ function AppContent() {
       .catch(() => {
         // Silently degrade when local API is not attached
       });
-  }, [location.pathname]);
+  }, []);
+
+  useEffect(() => {
+    refreshInboxCount();
+  }, [location.pathname, refreshInboxCount]);
+
+  useEffect(() => {
+    window.addEventListener('sb:auth-unlocked', refreshInboxCount);
+    return () => window.removeEventListener('sb:auth-unlocked', refreshInboxCount);
+  }, [refreshInboxCount]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -315,7 +414,8 @@ function AppContent() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: 'transparent', color: 'var(--on-surface)' }}>
+    <>
+    <div ref={shellRef} className="flex h-screen overflow-hidden" style={{ background: 'transparent', color: 'var(--on-surface)' }}>
       {/* Overlays */}
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
       {showOnboarding && (
@@ -617,6 +717,51 @@ function AppContent() {
         </div>
       </main>
     </div>
+    {authRequired && !isDesktop && (
+      <div
+        ref={authDialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="API Key Authentication"
+        style={{
+          position: 'fixed', inset: 0, zIndex: 700,
+          background: 'rgba(10, 9, 8, 0.72)', backdropFilter: 'blur(8px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+        }}
+      >
+        <form
+          onSubmit={submitApiKey}
+          className="nv-bento-card"
+          style={{ width: '100%', maxWidth: 420, padding: 28, display: 'grid', gap: 14 }}
+        >
+          <h2 style={{ fontFamily: 'var(--font-display)', margin: 0 }}>API Key Required</h2>
+          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--on-surface-variant)' }}>
+            This Second Brain server requires <code>SECOND_BRAIN_API_KEY</code>. The key is stored in session memory only.
+          </p>
+          <input
+            ref={apiKeyInputRef}
+            type="password"
+            className="input"
+            autoComplete="off"
+            placeholder="Paste API key"
+            value={apiKeyInput}
+            onChange={(e) => setApiKeyInput(e.target.value)}
+          />
+          {authError && (
+            <div style={{ fontSize: '0.8rem', color: 'var(--error)' }}>{authError}</div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn-ghost" onClick={() => setAuthRequired(false)}>
+              Dismiss
+            </button>
+            <button type="submit" className="btn" disabled={!apiKeyInput.trim()}>
+              Unlock
+            </button>
+          </div>
+        </form>
+      </div>
+    )}
+    </>
   );
 }
 

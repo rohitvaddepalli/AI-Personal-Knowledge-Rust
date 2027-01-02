@@ -39,13 +39,23 @@ const DEFAULT_ALLOWED_ORIGINS: &[&str] = &[
 ];
 
 type RateLimitKey = (IpAddr, &'static str);
-type RateLimitBuckets = Arc<Mutex<HashMap<RateLimitKey, VecDeque<Instant>>>>;
+
+const RATE_LIMIT_PRUNE_INTERVAL: Duration = Duration::from_secs(30);
+const MAX_RATE_LIMIT_BUCKETS: usize = 4096;
+
+struct RateLimitState {
+    buckets: HashMap<RateLimitKey, VecDeque<Instant>>,
+    last_prune: Instant,
+}
 
 #[derive(Clone)]
 struct RateLimitConfig {
     ai_per_minute: usize,
     ingest_per_minute: usize,
-    buckets: RateLimitBuckets,
+    search_per_minute: usize,
+    export_per_minute: usize,
+    trust_proxy: bool,
+    state: Arc<Mutex<RateLimitState>>,
 }
 
 impl RateLimitConfig {
@@ -60,18 +70,56 @@ impl RateLimitConfig {
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&v| v > 0)
             .unwrap_or(20);
+        let search_per_minute = std::env::var("SECOND_BRAIN_RATE_LIMIT_SEARCH_PER_MINUTE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(60);
+        let export_per_minute = std::env::var("SECOND_BRAIN_RATE_LIMIT_EXPORT_PER_MINUTE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(20);
+        let trust_proxy = std::env::var("SECOND_BRAIN_TRUST_PROXY")
+            .is_ok_and(|v| v.eq_ignore_ascii_case("true"));
         Self {
             ai_per_minute,
             ingest_per_minute,
-            buckets: Arc::new(Mutex::new(HashMap::new())),
+            search_per_minute,
+            export_per_minute,
+            trust_proxy,
+            state: Arc::new(Mutex::new(RateLimitState {
+                buckets: HashMap::new(),
+                last_prune: Instant::now(),
+            })),
         }
     }
 
     async fn check(&self, ip: IpAddr, category: &'static str, limit: usize) -> bool {
         let now = Instant::now();
         let window = Duration::from_secs(60);
-        let mut guard = self.buckets.lock().await;
-        let q = guard.entry((ip, category)).or_default();
+        let mut guard = self.state.lock().await;
+
+        if now.duration_since(guard.last_prune) >= RATE_LIMIT_PRUNE_INTERVAL {
+            guard.buckets.retain(|_, timestamps| {
+                while let Some(&front) = timestamps.front() {
+                    if now.duration_since(front) >= window {
+                        timestamps.pop_front();
+                    } else {
+                        break;
+                    }
+                }
+                !timestamps.is_empty()
+            });
+            guard.last_prune = now;
+        }
+
+        let key = (ip, category);
+        if !guard.buckets.contains_key(&key) && guard.buckets.len() >= MAX_RATE_LIMIT_BUCKETS {
+            return false;
+        }
+
+        let q = guard.buckets.entry(key).or_default();
         while let Some(&front) = q.front() {
             if now.duration_since(front) >= window {
                 q.pop_front();
@@ -87,28 +135,97 @@ impl RateLimitConfig {
     }
 }
 
-fn classify_rate_limit(method: &Method, path: &str) -> Option<(&'static str, usize, bool)> {
+#[derive(Copy, Clone)]
+enum RateCategory {
+    Ai,
+    Ingest,
+    Search,
+    Export,
+}
+
+impl RateCategory {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Ai => "ai",
+            Self::Ingest => "ingest",
+            Self::Search => "search",
+            Self::Export => "export",
+        }
+    }
+}
+
+fn classify_rate_limit(method: &Method, path: &str) -> Option<RateCategory> {
+    if method == Method::GET {
+        if path == "/api/search" {
+            return Some(RateCategory::Search);
+        }
+        if path.starts_with("/api/export/")
+            || path.starts_with("/api/interop/export/")
+            || path == "/api/flashcards/export/anki"
+        {
+            return Some(RateCategory::Export);
+        }
+        return None;
+    }
     if method != Method::POST && method != Method::PUT && method != Method::PATCH {
         return None;
     }
     if path == "/api/ask"
         || path == "/api/ask/stream"
+        || path == "/api/ask/pull-model"
         || path == "/api/flashcards/generate"
         || path == "/api/notes/suggest-tags"
         || path.ends_with("/summarize")
         || path.ends_with("/transform")
         || path.ends_with("/ai-assist")
     {
-        return Some(("ai", 0, true));
+        return Some(RateCategory::Ai);
+    }
+    if path == "/api/search" {
+        return Some(RateCategory::Search);
     }
     if path == "/api/import/url"
         || path.starts_with("/api/ingest/")
         || path.starts_with("/api/interop/import/")
         || path.starts_with("/api/webhooks/ingest/")
     {
-        return Some(("ingest", 0, false));
+        return Some(RateCategory::Ingest);
     }
     None
+}
+
+fn extract_client_ip(req: &Request<Body>, trust_proxy: bool) -> IpAddr {
+    let peer_ip = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ci| ci.0.ip())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+
+    if trust_proxy && peer_ip.is_loopback() {
+        if let Some(xff) = req
+            .headers()
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+        {
+            for raw in xff.rsplit(',') {
+                let Ok(ip) = raw.trim().parse::<IpAddr>() else {
+                    return peer_ip;
+                };
+                if !ip.is_loopback() {
+                    return ip;
+                }
+            }
+        }
+        if let Some(real_ip) = req.headers().get("x-real-ip").and_then(|v| v.to_str().ok()) {
+            if let Ok(ip) = real_ip.trim().parse::<IpAddr>() {
+                if !ip.is_loopback() {
+                    return ip;
+                }
+            }
+        }
+    }
+
+    peer_ip
 }
 
 async fn rate_limit_middleware(
@@ -116,18 +233,15 @@ async fn rate_limit_middleware(
     req: Request<Body>,
     next: Next,
 ) -> Response {
-    if let Some((category, _, is_ai)) = classify_rate_limit(req.method(), req.uri().path()) {
-        let ip = req
-            .extensions()
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ci| ci.0.ip())
-            .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
-        let limit = if is_ai {
-            limiter.ai_per_minute
-        } else {
-            limiter.ingest_per_minute
+    if let Some(category) = classify_rate_limit(req.method(), req.uri().path()) {
+        let ip = extract_client_ip(&req, limiter.trust_proxy);
+        let limit = match category {
+            RateCategory::Ai => limiter.ai_per_minute,
+            RateCategory::Ingest => limiter.ingest_per_minute,
+            RateCategory::Search => limiter.search_per_minute,
+            RateCategory::Export => limiter.export_per_minute,
         };
-        if !limiter.check(ip, category, limit).await {
+        if !limiter.check(ip, category.as_str(), limit).await {
             return (
                 StatusCode::TOO_MANY_REQUESTS,
                 [("retry-after", "60")],
@@ -165,19 +279,20 @@ async fn security_headers(req: Request<Body>, next: Next) -> Response {
     res
 }
 
-fn build_allowed_origins() -> Vec<HeaderValue> {
-    let mut origins: Vec<HeaderValue> = DEFAULT_ALLOWED_ORIGINS
+fn build_allowed_origin_strings() -> Vec<String> {
+    let mut origins: Vec<String> = DEFAULT_ALLOWED_ORIGINS
         .iter()
-        .filter_map(|s| HeaderValue::from_str(s).ok())
+        .map(|s| (*s).to_string())
         .collect();
 
     if let Ok(extra) = std::env::var("SECOND_BRAIN_ALLOWED_ORIGINS") {
         for raw in extra.split(',') {
             let trimmed = raw.trim();
-            if !trimmed.is_empty() && trimmed != "*" {
-                if let Ok(val) = HeaderValue::from_str(trimmed) {
-                    origins.push(val);
-                }
+            if !trimmed.is_empty()
+                && trimmed != "*"
+                && !origins.iter().any(|existing| existing.eq_ignore_ascii_case(trimmed))
+            {
+                origins.push(trimmed.to_string());
             }
         }
     }
@@ -286,6 +401,47 @@ fn is_public_path(method: &Method, path: &str) -> bool {
     false
 }
 
+async fn csrf_and_origin_guard(
+    Extension(allowed_origins): Extension<Arc<Vec<String>>>,
+    req: Request<Body>,
+    next: Next,
+) -> Response {
+    if req.method() == Method::OPTIONS || is_public_path(req.method(), req.uri().path()) {
+        return next.run(req).await;
+    }
+
+    if let Some(raw_origin) = req.headers().get(axum::http::header::ORIGIN) {
+        let Some(origin_str) = raw_origin.to_str().ok() else {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "detail": "Invalid Origin header" })),
+            )
+                .into_response();
+        };
+        if !security::is_allowed_browser_origin(origin_str, &allowed_origins) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "detail": "Origin not allowed" })),
+            )
+                .into_response();
+        }
+    } else if let Some(fetch_site) = req
+        .headers()
+        .get("sec-fetch-site")
+        .and_then(|v| v.to_str().ok())
+    {
+        if fetch_site.trim().eq_ignore_ascii_case("cross-site") {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "detail": "Cross-site request blocked" })),
+            )
+                .into_response();
+        }
+    }
+
+    next.run(req).await
+}
+
 async fn api_key_auth(
     State(state): State<AppState>,
     req: Request<Body>,
@@ -331,8 +487,15 @@ async fn api_key_auth(
 }
 
 pub fn build_router(state: AppState) -> Router {
+    let allowed_origin_strings = Arc::new(build_allowed_origin_strings());
+    let cors_origins = Arc::clone(&allowed_origin_strings);
     let cors = CorsLayer::new()
-        .allow_origin(AllowOrigin::list(build_allowed_origins()))
+        .allow_origin(AllowOrigin::predicate(move |origin, _request_parts| {
+            origin
+                .to_str()
+                .map(|s| security::is_allowed_browser_origin(s, &cors_origins))
+                .unwrap_or(false)
+        }))
         .allow_methods([
             Method::GET,
             Method::POST,
@@ -353,6 +516,8 @@ pub fn build_router(state: AppState) -> Router {
         .layer(middleware::from_fn(rate_limit_middleware))
         .layer(Extension(limiter))
         .layer(middleware::from_fn_with_state(state.clone(), api_key_auth))
+        .layer(middleware::from_fn(csrf_and_origin_guard))
+        .layer(Extension(allowed_origin_strings))
         .layer(middleware::from_fn_with_state(state, host_validation))
         .layer(middleware::from_fn(security_headers))
         .layer(cors)
@@ -383,4 +548,92 @@ pub async fn serve_std_listener(
 pub async fn serve(state: AppState, addr: SocketAddr) -> Result<(), std::io::Error> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     serve_listener(state, listener).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_client_ip_scans_xff_right_to_left_skipping_loopback() {
+        let mut req = Request::get("/api/search").body(Body::empty()).unwrap();
+        req.extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 45000))));
+        req.headers_mut().insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("198.51.100.1, 203.0.113.42, 127.0.0.1"),
+        );
+
+        assert_eq!(
+            extract_client_ip(&req, true),
+            "203.0.113.42".parse::<IpAddr>().unwrap()
+        );
+        assert_eq!(
+            extract_client_ip(&req, false),
+            "127.0.0.1".parse::<IpAddr>().unwrap()
+        );
+
+        let mut bad_xff_req = Request::get("/api/search").body(Body::empty()).unwrap();
+        bad_xff_req
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 45001))));
+        bad_xff_req.headers_mut().insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("203.0.113.42, not-an-ip"),
+        );
+        assert_eq!(
+            extract_client_ip(&bad_xff_req, true),
+            "127.0.0.1".parse::<IpAddr>().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn rate_limiter_prunes_on_interval_and_enforces_bucket_cap() {
+        let limiter = RateLimitConfig {
+            ai_per_minute: 5,
+            ingest_per_minute: 5,
+            search_per_minute: 5,
+            export_per_minute: 5,
+            trust_proxy: false,
+            state: Arc::new(Mutex::new(RateLimitState {
+                buckets: HashMap::new(),
+                last_prune: Instant::now() - Duration::from_secs(60),
+            })),
+        };
+
+        {
+            let mut guard = limiter.state.lock().await;
+            let expired = Instant::now() - Duration::from_secs(120);
+            for i in 0..10u32 {
+                let mut q = VecDeque::new();
+                q.push_back(expired);
+                guard.buckets.insert((IpAddr::V4(Ipv4Addr::from(i)), "ai"), q);
+            }
+        }
+
+        assert!(limiter.check(IpAddr::V4(Ipv4Addr::LOCALHOST), "ai", 5).await);
+        {
+            let guard = limiter.state.lock().await;
+            assert_eq!(guard.buckets.len(), 1);
+        }
+
+        {
+            let mut guard = limiter.state.lock().await;
+            let active = Instant::now();
+            for i in 1..=(MAX_RATE_LIMIT_BUCKETS + 5) {
+                let octets = (i as u32).to_be_bytes();
+                let mut q = VecDeque::new();
+                q.push_back(active);
+                guard
+                    .buckets
+                    .insert((IpAddr::V4(Ipv4Addr::from(octets)), "search"), q);
+            }
+        }
+
+        assert!(
+            !limiter
+                .check(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 99)), "search", 5)
+                .await
+        );
+    }
 }

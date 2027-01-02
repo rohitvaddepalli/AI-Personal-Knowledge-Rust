@@ -273,6 +273,21 @@ async fn update_settings(
             None
         };
 
+        if let Some(v) = patch.max_ai_concurrency {
+            if !(1..=16).contains(&v) {
+                return Err(AppError::bad_request(
+                    "max_ai_concurrency must be between 1 and 16",
+                ));
+            }
+        }
+        if let Some(v) = patch.ai_context_window {
+            if !(512..=131_072).contains(&v) {
+                return Err(AppError::bad_request(
+                    "ai_context_window must be between 512 and 131072",
+                ));
+            }
+        }
+
         if let Some(v) = next_ollama_base_url {
             rt.ollama_base_url = v;
         }

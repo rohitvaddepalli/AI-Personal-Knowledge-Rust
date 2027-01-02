@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import ConnectionsSidebar from '../components/ConnectionsSidebar';
 import { BlockEditor } from '../components/BlockEditor';
 import { MarkdownPreview } from '../components/Markdown';
-import { apiUrl, isDesktopRuntime } from '../lib/api';
+import { apiUrl, downloadApiFile, isDesktopRuntime } from '../lib/api';
 import { getActiveModel } from '../lib/models';
 import { pickDesktopFile } from '../lib/desktopFiles';
 import {
@@ -103,6 +103,8 @@ export default function NoteDetail() {
   const [chatLoading, setChatLoading] = useState(false);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const isEditingRef = useRef(isEditing);
+  isEditingRef.current = isEditing;
   const [editTitle, setEditTitle] = useState('');
   const [editContent, setEditContent] = useState('');
   const [aiResult, setAiResult] = useState('');
@@ -131,10 +133,16 @@ export default function NoteDetail() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const fetchNote = useCallback(() => {
+  const fetchNote = useCallback((options?: { preserveDraft?: boolean }) => {
     fetch(apiUrl(`/api/notes/${id}`))
       .then(res => { if (!res.ok) throw new Error(`${res.status}`); return res.json(); })
-      .then(data => { setNote(data); setEditTitle(data.title); setEditContent(data.content); })
+      .then(data => {
+        setNote(data);
+        if (!(options?.preserveDraft && isEditingRef.current)) {
+          setEditTitle(data.title);
+          setEditContent(data.content);
+        }
+      })
       .catch(console.error);
   }, [id]);
 
@@ -253,8 +261,7 @@ export default function NoteDetail() {
     } catch (e) { console.error(e); }
   };
 
-  useEffect(() => {
-    fetchNote(); fetchAttachments(); fetchVersions(); fetchNoteTree(); fetchAllNotes();
+  const loadAuxiliary = useCallback(() => {
     fetch(apiUrl('/api/collections')).then(r => { if (!r.ok) throw new Error(`${r.status}`); return r.json(); }).then(setCollections).catch(console.error);
     fetch(apiUrl(`/api/chat/sessions?note_id=${id}`)).then(r => r.json())
       .then(sessions => {
@@ -265,7 +272,22 @@ export default function NoteDetail() {
             .then(data => setChatHistory(data.messages || [])).catch(console.error);
         }
       }).catch(console.error);
-  }, [id, fetchNote, fetchAttachments, fetchVersions, fetchNoteTree, fetchAllNotes]);
+  }, [id]);
+
+  const reloadAll = useCallback((options?: { preserveDraft?: boolean }) => {
+    fetchNote(options); fetchAttachments(); fetchVersions(); fetchNoteTree(); fetchAllNotes();
+    loadAuxiliary();
+  }, [fetchNote, fetchAttachments, fetchVersions, fetchNoteTree, fetchAllNotes, loadAuxiliary]);
+
+  useEffect(() => {
+    reloadAll();
+  }, [reloadAll]);
+
+  useEffect(() => {
+    const onUnlocked = () => reloadAll({ preserveDraft: true });
+    window.addEventListener('sb:auth-unlocked', onUnlocked);
+    return () => window.removeEventListener('sb:auth-unlocked', onUnlocked);
+  }, [reloadAll]);
 
   const handleSaveUpdate = async () => {
     try {
@@ -659,16 +681,24 @@ export default function NoteDetail() {
                   padding: '8px 12px', borderRadius: 'var(--radius-sm)',
                   background: 'var(--surface-container-low)',
                 }}>
-                  <a
-                    href={apiUrl(`/api/notes/${id}/attachments/${att.id}/download`)}
-                    target="_blank" rel="noopener noreferrer"
-                    style={{ color: 'var(--primary)', fontSize: '0.8125rem', textDecoration: 'none' }}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void downloadApiFile(
+                        `/api/notes/${id}/attachments/${att.id}/download`,
+                        att.original_filename || 'attachment'
+                      ).catch(() => showToast('Failed to download attachment.', 'error'));
+                    }}
+                    style={{
+                      background: 'transparent', border: 'none', padding: 0, cursor: 'pointer',
+                      color: 'var(--primary)', fontSize: '0.8125rem', textAlign: 'left',
+                    }}
                   >
                     {att.original_filename}
                     <span style={{ color: 'var(--on-surface-dim)', fontSize: '0.625rem', marginLeft: 4 }}>
                       ({(att.file_size / 1024).toFixed(1)} KB)
                     </span>
-                  </a>
+                  </button>
                   <button onClick={() => deleteAttachment(att.id)} style={{
                     background: 'transparent', border: 'none', color: 'var(--error)',
                     cursor: 'pointer', padding: 4, opacity: 0.5,
@@ -823,9 +853,19 @@ export default function NoteDetail() {
                   Rewrite
                 </button>
               </div>
-              <a href={apiUrl(`/api/export/note/${id}/markdown`)} target="_blank" rel="noopener noreferrer" className="btn-ghost" style={{ fontSize: '0.6875rem', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4, width: '100%', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  void downloadApiFile(
+                    `/api/export/note/${id}/markdown`,
+                    `${note.title || 'note'}.md`
+                  ).catch(() => showToast('Failed to export markdown.', 'error'));
+                }}
+                className="btn-ghost"
+                style={{ fontSize: '0.6875rem', display: 'flex', alignItems: 'center', gap: 4, width: '100%', justifyContent: 'center' }}
+              >
                 <Download size={12} /> Export Markdown
-              </a>
+              </button>
             </div>
 
             {aiLoading && (

@@ -127,22 +127,51 @@ async function sendClip(type, payload, statusId) {
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────────
+function normalizeApiUrl(raw) {
+  const candidate = (raw || '').trim() || DEFAULT_API;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 async function loadSettings() {
-  return new Promise((resolve) => {
-    chrome.storage.sync.get({ apiUrl: DEFAULT_API }, (items) => {
-      apiUrl = items.apiUrl;
-      document.getElementById('apiUrlInput').value = apiUrl;
-      resolve();
-    });
+  const syncItems = await new Promise((resolve) => {
+    chrome.storage.sync.get({ apiUrl: DEFAULT_API }, (items) => resolve(items));
   });
+  const localItems = await new Promise((resolve) => {
+    chrome.storage.local.get({ apiKey: '', apiKeyOrigin: '' }, (items) => resolve(items));
+  });
+  apiUrl = normalizeApiUrl(syncItems.apiUrl) || DEFAULT_API;
+  document.getElementById('apiUrlInput').value = apiUrl;
+  const keyInput = document.getElementById('apiKeyInput');
+  const keyOrigin = normalizeApiUrl(localItems.apiKeyOrigin || '');
+  if (keyInput) {
+    keyInput.value = keyOrigin === apiUrl ? localItems.apiKey || '' : '';
+  }
 }
 
 async function saveSettings() {
-  const url = document.getElementById('apiUrlInput').value.trim() || DEFAULT_API;
-  chrome.storage.sync.set({ apiUrl: url }, () => {
-    apiUrl = url;
-    showStatus('settingsStatus', '✓ Saved', 'success');
-  });
+  const normalizedUrl = normalizeApiUrl(document.getElementById('apiUrlInput').value);
+  if (!normalizedUrl) {
+    showStatus('settingsStatus', '✗ API URL must use http:// or https://', 'error');
+    return;
+  }
+  const keyInput = document.getElementById('apiKeyInput');
+  const apiKey = keyInput ? keyInput.value.trim() : '';
+  const apiKeyOrigin = apiKey ? normalizedUrl : '';
+
+  await Promise.all([
+    new Promise((resolve) => chrome.storage.sync.set({ apiUrl: normalizedUrl }, resolve)),
+    new Promise((resolve) => chrome.storage.local.set({ apiKey, apiKeyOrigin }, resolve)),
+  ]);
+  apiUrl = normalizedUrl;
+  showStatus('settingsStatus', '✓ Saved', 'success');
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
